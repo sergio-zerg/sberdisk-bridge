@@ -1,0 +1,130 @@
+// Package drive mounts SberDisk as a folder with rclone's VFS. On macOS and
+// Linux it uses rclone's nfsmount: an NFS server on localhost mounted by the
+// system, with no FUSE or kernel extension (checked on macOS 27, where
+// macFUSE 4 was installed but its kernel extension not loaded). The cmount
+// build tag switches to FUSE (macFUSE, WinFsp on Windows); a build with
+// neither returns ErrUnsupported.
+package drive
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/rclone/rclone/cmd/mountlib"
+	"github.com/rclone/rclone/fs"
+	"github.com/rclone/rclone/fs/rc"
+	"github.com/rclone/rclone/vfs/vfscommon"
+)
+
+// ErrUnsupported means this build cannot mount.
+var ErrUnsupported = errors.New("диск как папка: в этой сборке нет (на Windows — собирать с -tags cmount и WinFsp)")
+
+// Drive is a mounted SberDisk.
+type Drive struct {
+	mnt *mountlib.MountPoint
+	Dir string
+}
+
+// Mount mounts f at dir, creating dir when missing. Files are written to a
+// local cache first and uploaded a few seconds after they are closed: the
+// service needs whole files of known size. Files left in the cache (say,
+// after a crash) are uploaded at the next mount (checked live). Reads stream from the service; a seek re-reads from the
+// start of the file, because the service serves no ranges.
+func Mount(f fs.Fs, dir string) (*Drive, error) {
+	if !Supported {
+		return nil, ErrUnsupported
+	}
+
+	_, mountFn := mountlib.ResolveMountMethod(mountMethod)
+	if mountFn == nil {
+		return nil, ErrUnsupported
+	}
+
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, fmt.Errorf("диск как папка: %w", err)
+	}
+
+	mo := mountlib.Opt
+	mo.VolumeName = "SberDisk"
+	mo.NoAppleDouble = true // no ._ files on the disk
+	mo.NoAppleXattr = true
+	mo.AttrTimeout = fs.Duration(time.Second)
+
+	vo := vfscommon.Opt
+	vo.CacheMode = vfscommon.CacheModeWrites
+	vo.DirCacheTime = fs.Duration(time.Minute) // gentle: one listing per folder per minute
+
+	mnt := mountlib.NewMountPoint(mountFn, dir, f, &mo, &vo)
+	if _, err := mnt.Mount(); err != nil {
+		return nil, fmt.Errorf("диск как папка: %w", err)
+	}
+
+	return &Drive{mnt: mnt, Dir: dir}, nil
+}
+
+// Pending is the number of files written to the drive and not yet uploaded.
+func (d *Drive) Pending() int {
+	if d.mnt.VFS == nil {
+		return 0
+	}
+
+	cache, _ := d.mnt.VFS.Stats()["diskCache"].(rc.Params)
+
+	inProgress, _ := cache["uploadsInProgress"].(int)
+	queued, _ := cache["uploadsQueued"].(int)
+
+	return inProgress + queued
+}
+
+// WaitUploads waits until files written to the drive are uploaded, or until
+// timeout. It reports whether all were uploaded.
+func (d *Drive) WaitUploads(timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+
+	// A short pause first: the VFS queues a closed file for upload after a
+	// few seconds (write-back delay).
+	time.Sleep(time.Second)
+
+	for {
+		if d.Pending() == 0 {
+			return true
+		}
+
+		if time.Now().After(deadline) {
+			return false
+		}
+
+		time.Sleep(time.Second)
+	}
+}
+
+// Unmount waits up to uploadWait for pending uploads, then unmounts. The VFS
+// shutdown would drop uploads still queued, so unmounting with files left
+// is refused; the files stay in the local cache and are uploaded at the next
+// mount.
+func (d *Drive) Unmount() error {
+	if !d.WaitUploads(uploadWait) {
+		return fmt.Errorf("отключить диск: %d файл(ов) ещё не загружено, попробуйте позже", d.Pending())
+	}
+
+	if err := d.mnt.Unmount(); err != nil {
+		return fmt.Errorf("отключить диск: %w", err)
+	}
+
+	return nil
+}
+
+// ForceUnmount unmounts without waiting for uploads; files not uploaded stay
+// in the local cache and are uploaded at the next mount.
+func (d *Drive) ForceUnmount() error {
+	if err := d.mnt.Unmount(); err != nil {
+		return fmt.Errorf("отключить диск: %w", err)
+	}
+
+	return nil
+}
+
+// uploadWait bounds how long Unmount waits for uploads.
+var uploadWait = 2 * time.Minute

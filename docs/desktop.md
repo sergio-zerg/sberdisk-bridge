@@ -1,6 +1,6 @@
 **English** | [Русский](desktop.ru.md)
 
-# Tray app (v0.2)
+# Tray app (v0.3)
 
 `desktop/` holds `sberdisk-tray`, an unofficial tray app built with [Wails v3](https://v3.wails.io) on the same
 core client. It is a separate Go module, like `rclone/`.
@@ -17,7 +17,9 @@ core client. It is a separate Go module, like `rclone/`.
 | Sign out: forgets the saved session and the window's SberDisk cookies | ✅ the session is not ended on the service |
 | Load | one quota request at start, then every 10 minutes or on "Check now" |
 | **Copy a folder to SberDisk** — choose a local folder; "Copy now" or every 30 minutes uploads new and changed files to `/sberdisk-tray/<folder name>` | ✅ one way: nothing is deleted on either side, local files are only read; a file of the same size counts as unchanged (the service keeps no hashes or modification times); one file at a time |
-| Two-way sync, mounting the disk as a folder, encryption | ❌ not done yet |
+| **The disk as a folder** — "Подключить диск как папку" mounts the whole disk at `~/SberDisk` and opens it in Finder | ✅ macOS and Linux through rclone's NFS mount on localhost: no macFUSE or kernel extension needed. Written files go to a local cache and are uploaded a few seconds after they are closed; unmounting waits for them (up to 2 minutes), and anything left is uploaded at the next mount. Reads stream from the service; seeking in a large file re-reads it from the start (the service serves no ranges). Folder listings are cached for a minute |
+| Own icon, for light and dark menu bars and taskbars | ✅ `desktop/icons/`, drawn by `gen.py` (`uv run --with pillow gen.py`); not SberBank's logo or colors |
+| Two-way sync, encryption | ❌ not done yet; two-way sync is not planned while the service keeps no hashes or modification times — changes of the same size could not be told apart |
 
 The app never types or stores your password: you sign in on the SberDisk site yourself.
 
