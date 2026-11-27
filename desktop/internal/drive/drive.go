@@ -96,6 +96,18 @@ func (d *Drive) Pending() int {
 	return inProgress + queued
 }
 
+// Failed is the number of files whose upload failed (the VFS retries them).
+func (d *Drive) Failed() int {
+	if d.mnt.VFS == nil {
+		return 0
+	}
+
+	cache, _ := d.mnt.VFS.Stats()["diskCache"].(rc.Params)
+	n, _ := cache["erroredFiles"].(int)
+
+	return n
+}
+
 // WaitUploads waits until files written to the drive are uploaded, or until
 // timeout. It reports whether all were uploaded.
 func (d *Drive) WaitUploads(timeout time.Duration) bool {

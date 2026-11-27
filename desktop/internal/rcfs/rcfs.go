@@ -1,5 +1,5 @@
-// Package rcfs opens rclone file systems for the tray app: the SberDisk one
-// through the sberdisk backend and local folders.
+// Package rcfs opens the SberDisk rclone file system for the tray app
+// through the sberdisk backend.
 package rcfs
 
 import (
@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/rclone/rclone/backend/local"
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/config/configmap"
 
@@ -50,16 +49,6 @@ func SberDisk(ctx context.Context, cookie, root string, opt Options) (fs.Fs, err
 	f, err := sberdisk.NewFs(ctx, "sberdisk", strings.Trim(root, "/"), withDefaults("sberdisk", m))
 	if err != nil {
 		return nil, fmt.Errorf("open SberDisk folder: %w", err)
-	}
-
-	return f, nil
-}
-
-// Local opens a local folder.
-func Local(ctx context.Context, dir string) (fs.Fs, error) {
-	f, err := local.NewFs(ctx, "local", dir, withDefaults("local", configmap.Simple{}))
-	if err != nil {
-		return nil, fmt.Errorf("open local folder: %w", err)
 	}
 
 	return f, nil

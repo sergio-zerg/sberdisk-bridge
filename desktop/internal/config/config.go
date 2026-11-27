@@ -12,21 +12,9 @@ import (
 
 // Config is the tray app's settings.
 type Config struct {
-	// CopyFrom is the local folder copied to SberDisk; empty when none is set.
-	CopyFrom string `json:"copy_from,omitempty"`
-	// CopyTo is the SberDisk folder it is copied to (absolute path).
-	CopyTo string `json:"copy_to,omitempty"`
-	// AutoCopy copies every AutoCopyEvery when true.
-	AutoCopy bool `json:"auto_copy,omitempty"`
-}
-
-// CopyRoot is the SberDisk folder the copies go to by default.
-const CopyRoot = "/sberdisk-tray"
-
-// DefaultCopyTo is the SberDisk folder for a local folder: CopyRoot plus its
-// name.
-func DefaultCopyTo(local string) string {
-	return CopyRoot + "/" + filepath.Base(filepath.Clean(local))
+	// Mounted opens the disk as a folder at start: it was open when the app
+	// was last closed.
+	Mounted bool `json:"mounted,omitempty"`
 }
 
 // Path returns the settings file: <user config dir>/sberdisk-bridge/tray.json.
