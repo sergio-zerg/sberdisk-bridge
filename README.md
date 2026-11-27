@@ -11,7 +11,7 @@
 
 # sberdisk-bridge
 
-**Unofficial** Go toolkit for [SberDisk](https://sberdisk.ru): a client library, a command-line tool, an MCP server for AI agents and an rclone backend; a tray app is planned.
+**Unofficial** Go toolkit for [SberDisk](https://sberdisk.ru): a client library, a command-line tool, an MCP server for AI agents, an rclone backend and an early tray app.
 
 > **Not affiliated with SberBank or the operator of the SberDisk service.** This project uses the same undocumented web API as the official web app. The API can change at any time without notice. Use at your own risk.
 
@@ -22,8 +22,8 @@
 | `pkg/sberdisk` — Go client library | ✅ list, stat, download, upload, mkdir, rename, trash, quota |
 | `cmd/sberdisk` — CLI | ✅ about, ls, get, put, mkdir, trash |
 | `cmd/sberdisk-mcp` — MCP server for AI agents | ✅ about, list, stat, read, upload, mkdir; trash and rename behind a flag — [guide](docs/mcp.md) |
-| `rclone/` — rclone backend + `rclone-sberdisk` | 🚧 passes rclone `fstests` (plain and `crypt`) on a fake service; live check pending — [guide](docs/rclone.md) |
-| Tray app (macOS, Windows, Linux) | 🗓 planned |
+| `rclone/` — rclone backend + `rclone-sberdisk` | ✅ passes rclone `fstests` (plain and `crypt`) on a fake service and on the live service — [guide](docs/rclone.md) |
+| `desktop/` — tray app `sberdisk-tray` | 🚧 v0.1: status, sign-in in the app window (macOS), sign-out; no sync yet — [guide](docs/desktop.md) |
 
 Details — [roadmap](ROADMAP.md).
 
@@ -95,7 +95,7 @@ make lint    # golangci-lint
 make build   # binaries in bin/
 ```
 
-API notes: [docs/api.md](docs/api.md). MCP server: [docs/mcp.md](docs/mcp.md). rclone backend: [docs/rclone.md](docs/rclone.md).
+API notes: [docs/api.md](docs/api.md). MCP server: [docs/mcp.md](docs/mcp.md). rclone backend: [docs/rclone.md](docs/rclone.md). Tray app: [docs/desktop.md](docs/desktop.md).
 
 ## License
 

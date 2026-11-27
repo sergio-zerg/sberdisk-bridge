@@ -10,17 +10,17 @@ Status: ✅ done · 🚧 in progress · 🗓 planned · ❌ not planned
 - ✅ **CLI** `cmd/sberdisk`
 - ✅ CI on Linux, macOS and Windows; linting, vulnerability and secret scanning
 - ✅ **MCP server** `cmd/sberdisk-mcp` — lets AI agents (Claude, Cursor, …) work with your disk: list, stat, read text files, upload, create folders; trash and rename off by default, access limited to a root folder
-- 🚧 Verify against the live service: large files, session lifetime, request limits
+- 🚧 Verify against the live service: large files ✅, rclone test suite ✅ (27.11.2026), session lifetime and request limits — not measured yet
 
 ## Next
 
 - 🗓 Move and copy
-- 🚧 **rclone backend** on the same core — sync, encryption (`crypt`), mounting as a folder: passes rclone's test suite on a fake service; a live check is pending
+- ✅ **rclone backend** on the same core — sync, encryption (`crypt`), mounting as a folder: passes rclone's test suite on a fake service and on the live service
 - 🗓 Search and share links in the library and the MCP server
 
 ## Later
 
-- 🗓 **Tray app** — sync status, mount, folder selection, encryption toggle, notifications; builds for macOS (Apple Silicon, Intel), Windows (x64, ARM) and Linux (x64, ARM)
+- 🚧 **Tray app** `desktop/` — v0.1 done: status, sign-in in the app window (macOS), session in the system secret store, sign-out. Next: sign-in on Windows and Linux, sync status, mount, folder selection, encryption toggle, notifications; builds for macOS (Apple Silicon, Intel), Windows (x64, ARM) and Linux (x64, ARM)
 - 🗓 Signed and notarized macOS builds
 
 ## Not planned

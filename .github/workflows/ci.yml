@@ -63,6 +63,39 @@ jobs:
       - name: Test (rclone fstests on a fake service, plain and crypt)
         run: go test -race ./...
 
+  desktop:
+    name: Tray app (macOS)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache-dependency-path: desktop/go.sum
+      - name: Verify modules
+        run: go mod verify
+      - name: Check go mod tidy
+        run: |
+          go mod tidy
+          git diff --exit-code go.mod go.sum
+      - name: Build sberdisk-tray
+        run: go build ./...
+      - name: Build for Windows (no cgo)
+        run: GOOS=windows GOARCH=amd64 go build ./...
+      - name: Test
+        run: go test -race ./...
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: latest
+          working-directory: desktop
+      - name: govulncheck
+        uses: golang/govulncheck-action@v1
+        with:
+          work-dir: desktop
+
   lint:
     name: Lint
     runs-on: ubuntu-latest
