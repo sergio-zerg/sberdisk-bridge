@@ -73,3 +73,35 @@ func TestLoadCookie(t *testing.T) {
 		})
 	}
 }
+
+func TestRunCookieKeyring(t *testing.T) { //nolint:paralleltest // replaces keyringCookie
+	orig := keyringCookie
+	t.Cleanup(func() { keyringCookie = orig })
+
+	noEnv := func(string) string { return "" }
+	keyringCookie = func() (string, error) { return "", errors.New("no session in the system secret store") }
+
+	err := run(t.Context(), []string{"-cookie-keyring"}, noEnv, &bytes.Buffer{}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "secret store") {
+		t.Fatalf("run -cookie-keyring with no saved session = %v", err)
+	}
+
+	// The environment wins: the secret store is not read.
+	keyringCookie = func() (string, error) {
+		t.Fatal("secret store read although SBERDISK_COOKIE is set")
+
+		return "", nil
+	}
+
+	withCookie := func(k string) string {
+		if k == "SBERDISK_COOKIE" {
+			return "a=1"
+		}
+
+		return ""
+	}
+
+	if c, err := loadCookie(withCookie, ""); err != nil || c != "a=1" {
+		t.Fatalf("loadCookie = %q, %v", c, err)
+	}
+}

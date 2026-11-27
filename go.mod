@@ -2,7 +2,15 @@ module github.com/sergio-zerg/sberdisk-bridge
 
 go 1.26.0
 
-require golang.org/x/time v0.16.0
+require (
+	github.com/zalando/go-keyring v0.2.8
+	golang.org/x/time v0.16.0
+)
+
+require (
+	github.com/danieljoos/wincred v1.2.3 // indirect
+	github.com/godbus/dbus/v5 v5.2.2 // indirect
+)
 
 require (
 	github.com/google/jsonschema-go v0.4.3 // indirect

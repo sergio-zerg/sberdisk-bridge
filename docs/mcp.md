@@ -17,7 +17,8 @@ go install github.com/sergio-zerg/sberdisk-bridge/cmd/sberdisk-mcp@latest
 Copy the `Cookie` request header from a logged-in browser session (DevTools → Network → any request to `apigw.sberdisk.ru` → Request Headers → Cookie) and either:
 
 - put it in the `SBERDISK_COOKIE` environment variable, or
-- save it to a file readable only by you (`chmod 600`) and pass `-cookie-file <path>` — this keeps the cookie out of the client's config file.
+- save it to a file readable only by you (`chmod 600`) and pass `-cookie-file <path>` — this keeps the cookie out of the client's config file;
+- or sign in with the tray app [`sberdisk-tray`](desktop.md) and pass `-cookie-keyring`: the server takes the session the app saved in the system secret store (Keychain on macOS; on first use macOS asks to allow access — choose "Always Allow"). Nothing is written to a file.
 
 When the session expires, tools return an error asking to refresh the cookie.
 
@@ -44,6 +45,7 @@ Not yet: search, share links, move and copy — their request formats are not ve
 | --- | --- | --- |
 | `-root` | `/` | only allow access to this folder and below |
 | `-cookie-file` | — | read the cookie from a file when `SBERDISK_COOKIE` is empty |
+| `-cookie-keyring` | off | if no cookie is given otherwise, use the session `sberdisk-tray` saved in the system secret store; it is read once at start, so restart the client after signing in again |
 | `-read-only` | off | offer only `about`, `list`, `stat`, `read` |
 | `-allow-destructive` | off | also offer `trash` and `rename` |
 | `-max-read-bytes` | 1048576 | largest text returned by `read` |
@@ -64,6 +66,8 @@ Add to `claude_desktop_config.json` (macOS: `~/Library/Application Support/Claud
   }
 }
 ```
+
+With the tray app, `"args": ["-cookie-keyring", "-root", "/AI"]` instead.
 
 Restart Claude Desktop. Start with a narrow `-root` and without `-allow-destructive`.
 
