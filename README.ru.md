@@ -11,7 +11,7 @@
 
 # sberdisk-bridge
 
-**Неофициальный** набор инструментов на Go для [СберДиска](https://sberdisk.ru): библиотека-клиент, консольная утилита, MCP-сервер для ИИ-агентов и модуль для rclone; в планах — приложение в трее.
+**Неофициальный** набор инструментов на Go для [СберДиска](https://sberdisk.ru): библиотека-клиент, консольная утилита, MCP-сервер для ИИ-агентов, модуль для rclone и первая версия приложения в трее.
 
 > **Проект не связан со Сбербанком и оператором сервиса СберДиск.** Он использует тот же недокументированный веб-API, что и официальное веб-приложение. API может измениться в любой момент без предупреждения. Используйте на свой риск.
 
@@ -22,8 +22,8 @@
 | `pkg/sberdisk` — библиотека-клиент на Go | ✅ список, информация о файле, скачивание, загрузка, папки, переименование, корзина, занятое место |
 | `cmd/sberdisk` — консольная утилита | ✅ about, ls, get, put, mkdir, trash |
 | `cmd/sberdisk-mcp` — MCP-сервер для ИИ-агентов | ✅ about, list, stat, read, upload, mkdir; trash и rename — по флагу — [инструкция](docs/mcp.ru.md) |
-| `rclone/` — модуль rclone + `rclone-sberdisk` | 🚧 проходит `fstests` rclone (напрямую и через `crypt`) на имитации сервиса; проверка на живом впереди — [инструкция](docs/rclone.ru.md) |
-| Приложение в трее (macOS, Windows, Linux) | 🗓 запланировано |
+| `rclone/` — модуль rclone + `rclone-sberdisk` | ✅ проходит `fstests` rclone (напрямую и через `crypt`) на имитации и на живом сервисе — [инструкция](docs/rclone.ru.md) |
+| `desktop/` — приложение в трее `sberdisk-tray` | 🚧 v0.1: состояние, вход в окне приложения (macOS), выход; синхронизации пока нет — [инструкция](docs/desktop.ru.md) |
 
 Подробнее — [роадмап](ROADMAP.ru.md).
 
@@ -95,7 +95,7 @@ make lint    # golangci-lint
 make build   # бинарники в bin/
 ```
 
-Заметки по API: [docs/api.ru.md](docs/api.ru.md). MCP-сервер: [docs/mcp.ru.md](docs/mcp.ru.md). Модуль rclone: [docs/rclone.ru.md](docs/rclone.ru.md).
+Заметки по API: [docs/api.ru.md](docs/api.ru.md). MCP-сервер: [docs/mcp.ru.md](docs/mcp.ru.md). Модуль rclone: [docs/rclone.ru.md](docs/rclone.ru.md). Приложение в трее: [docs/desktop.ru.md](docs/desktop.ru.md).
 
 ## Лицензия
 
