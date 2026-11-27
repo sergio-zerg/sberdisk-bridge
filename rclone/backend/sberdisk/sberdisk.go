@@ -24,6 +24,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rclone/rclone/backend/overview"
@@ -109,6 +110,78 @@ type Fs struct {
 	opt      Options
 	features *fs.Features
 	client   *sberdisk.Client
+
+	// trashed holds IDs this Fs moved to the trash (int64 → time.Time).
+	// Live (27.11.2026) a listing has shown a trashed file for more than 7 s,
+	// so such IDs are hidden from listings for tombstoneTTL.
+	trashed sync.Map
+}
+
+// tombstoneTTL is how long a trashed ID stays hidden from listings.
+const tombstoneTTL = 2 * time.Minute
+
+// trash moves the item to the trash and remembers its ID. An item that is
+// already in the trash gives an error matching sberdisk.ErrNotFound; its ID
+// is remembered too.
+func (f *Fs) trash(ctx context.Context, id int64) error {
+	err := f.client.Trash(ctx, id)
+	if err == nil || errors.Is(err, sberdisk.ErrNotFound) {
+		f.trashed.Store(id, time.Now())
+	}
+
+	return err
+}
+
+// isTrashed reports whether this Fs trashed id within tombstoneTTL.
+func (f *Fs) isTrashed(id int64) bool {
+	v, ok := f.trashed.Load(id)
+	if !ok {
+		return false
+	}
+
+	at, _ := v.(time.Time) // only time.Time is stored
+	if time.Since(at) > tombstoneTTL {
+		f.trashed.Delete(id)
+
+		return false
+	}
+
+	return true
+}
+
+// list lists the folder at the absolute path p without items this Fs trashed.
+func (f *Fs) list(ctx context.Context, p string) ([]sberdisk.Item, error) {
+	items, err := f.client.List(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+
+	live := items[:0]
+
+	for _, it := range items {
+		if !f.isTrashed(it.ID) {
+			live = append(live, it)
+		}
+	}
+
+	return live, nil
+}
+
+// stat finds the item at the absolute path p, skipping items this Fs trashed.
+func (f *Fs) stat(ctx context.Context, p string) (sberdisk.Item, error) {
+	items, err := f.list(ctx, path.Dir(p))
+	if err != nil {
+		return sberdisk.Item{}, err
+	}
+
+	name := path.Base(p)
+	for _, it := range items {
+		if it.Name == name {
+			return it, nil
+		}
+	}
+
+	return sberdisk.Item{}, fmt.Errorf("stat %s: %w", p, sberdisk.ErrNotFound)
 }
 
 // Object is a file on SberDisk.
@@ -180,7 +253,7 @@ func (f *Fs) Features() *fs.Features { return f.features }
 
 // List the objects and directories in dir.
 func (f *Fs) List(ctx context.Context, dir string) (fs.DirEntries, error) {
-	items, err := f.client.List(ctx, f.abs(dir))
+	items, err := f.list(ctx, f.abs(dir))
 	if errors.Is(err, sberdisk.ErrNotFound) {
 		return nil, fs.ErrorDirNotFound
 	}
@@ -226,7 +299,7 @@ func parseTime(it sberdisk.Item) time.Time {
 
 // NewObject finds the object at remote.
 func (f *Fs) NewObject(ctx context.Context, remote string) (fs.Object, error) {
-	it, err := f.client.Stat(ctx, f.abs(remote))
+	it, err := f.stat(ctx, f.abs(remote))
 	if errors.Is(err, sberdisk.ErrNotFound) {
 		return nil, fs.ErrorObjectNotFound
 	}
@@ -278,7 +351,7 @@ func (f *Fs) putNew(ctx context.Context, remote string, in io.Reader, src fs.Obj
 	}
 
 	if err := f.client.Rename(ctx, o.item.ID, base); err != nil {
-		if trashErr := f.client.Trash(ctx, o.item.ID); trashErr != nil {
+		if trashErr := f.trash(ctx, o.item.ID); trashErr != nil {
 			return nil, fmt.Errorf("rename %s: %w (and moving it to the trash: %w)", tmp, err, trashErr)
 		}
 
@@ -434,7 +507,7 @@ func (f *Fs) Rmdir(ctx context.Context, dir string) error {
 		return errors.New("can't remove the root of the disk")
 	}
 
-	items, err := f.client.List(ctx, p)
+	items, err := f.list(ctx, p)
 	if errors.Is(err, sberdisk.ErrNotFound) {
 		return fs.ErrorDirNotFound
 	}
@@ -447,12 +520,24 @@ func (f *Fs) Rmdir(ctx context.Context, dir string) error {
 		return fs.ErrorDirectoryNotEmpty
 	}
 
-	it, err := f.client.Stat(ctx, p)
+	it, err := f.stat(ctx, p)
+	if errors.Is(err, sberdisk.ErrNotFound) {
+		return fs.ErrorDirNotFound
+	}
+
 	if err != nil {
 		return err
 	}
 
-	return f.client.Trash(ctx, it.ID)
+	if err := f.trash(ctx, it.ID); err != nil {
+		if errors.Is(err, sberdisk.ErrNotFound) {
+			return fs.ErrorDirNotFound
+		}
+
+		return err
+	}
+
+	return nil
 }
 
 // Move renames src within its folder. Moves between folders are not
@@ -588,8 +673,8 @@ func (o *Object) Update(ctx context.Context, in io.Reader, src fs.ObjectInfo, _ 
 	// its place.
 	tmpName, ok := partialName(base, randomSuffix())
 	if !ok {
-		if err := f.client.Trash(ctx, o.item.ID); err != nil {
-			return fmt.Errorf("move old version to trash: %w", err)
+		if err := f.trashOld(ctx, o.item.ID); err != nil {
+			return err
 		}
 
 		uploaded, err := f.upload(ctx, o.remote, final, in, src)
@@ -609,8 +694,8 @@ func (o *Object) Update(ctx context.Context, in io.Reader, src fs.ObjectInfo, _ 
 		return err
 	}
 
-	if err := f.client.Trash(ctx, o.item.ID); err != nil {
-		return fmt.Errorf("move old version to trash: %w", err)
+	if err := f.trashOld(ctx, o.item.ID); err != nil {
+		return err
 	}
 
 	if err := f.client.Rename(ctx, uploaded.item.ID, base); err != nil {
@@ -651,7 +736,27 @@ func randomSuffix() string {
 }
 
 // Remove moves the object to the trash.
-func (o *Object) Remove(ctx context.Context) error { return o.fs.client.Trash(ctx, o.item.ID) }
+func (o *Object) Remove(ctx context.Context) error {
+	if err := o.fs.trash(ctx, o.item.ID); err != nil {
+		if errors.Is(err, sberdisk.ErrNotFound) {
+			return fs.ErrorObjectNotFound
+		}
+
+		return err
+	}
+
+	return nil
+}
+
+// trashOld moves the old version of an updated object to the trash. One that
+// is already in the trash (a listing can lag a delete) is not an error.
+func (f *Fs) trashOld(ctx context.Context, id int64) error {
+	if err := f.trash(ctx, id); err != nil && !errors.Is(err, sberdisk.ErrNotFound) {
+		return fmt.Errorf("move old version to trash: %w", err)
+	}
+
+	return nil
+}
 
 var (
 	_ fs.Fs          = (*Fs)(nil)

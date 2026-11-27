@@ -54,6 +54,23 @@ type Server struct {
 	srv      *httptest.Server
 
 	reserved map[string]bool // paths of upload sessions that got no data
+
+	ghostLists int     // trashed items stay listed for this many listings
+	ghosts     []ghost // trashed items still listed
+}
+
+type ghost struct {
+	it    item
+	lists int // listings left
+}
+
+// KeepTrashedListed makes trashed items stay in the next n listings of their
+// folder, as the real service has done for several seconds.
+func (s *Server) KeepTrashedListed(n int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.ghostLists = n
 }
 
 // New starts a fake and stops it when the test ends.
@@ -221,6 +238,13 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	for i := range s.ghosts {
+		if g := &s.ghosts[i]; g.lists > 0 && g.it.Dir == parent {
+			all = append(all, g.it)
+			g.lists--
+		}
+	}
+
 	sort.Slice(all, func(i, j int) bool { return all[i].Name < all[j].Name })
 
 	start := max((page-1)*cnt, 0)
@@ -286,9 +310,17 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 
 	for _, id := range req.FileIDs {
+		found := false
+
 		for p, it := range s.items {
 			if it.ID != id {
 				continue
+			}
+
+			found = true
+
+			if s.ghostLists > 0 {
+				s.ghosts = append(s.ghosts, ghost{it: *it, lists: s.ghostLists})
 			}
 
 			// Trashing a folder takes its contents with it.
@@ -297,6 +329,13 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 					delete(s.items, q)
 				}
 			}
+		}
+
+		// Like the real service for an item already in the trash.
+		if !found {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"code": "ErrorPostDelete", "message": "Файл не найден."})
+
+			return
 		}
 	}
 

@@ -83,9 +83,11 @@ func TestIntegration(t *testing.T) {
 }
 
 // TestIntegrationCrypt runs the suite through rclone's crypt backend.
+// TestIntegrationCrypt runs fstests through crypt: on the fake, or live when
+// a TestSberDiskCrypt: remote is configured (RCLONE_CONFIG_TESTSBERDISKCRYPT_*).
 func TestIntegrationCrypt(t *testing.T) {
-	if srv == nil {
-		t.Skip("runs against the fake only")
+	if srv == nil && os.Getenv("RCLONE_CONFIG_TESTSBERDISKCRYPT_TYPE") == "" {
+		t.Skip("live: configure the TestSberDiskCrypt: remote")
 	}
 
 	fstests.Run(t, &fstests.Opt{
@@ -138,7 +140,7 @@ func TestUpdateLeavesNoPartialFile(t *testing.T) {
 	}
 
 	for _, p := range srv.Paths() {
-		if strings.HasPrefix(p, "/unit-update/") && strings.HasSuffix(p, ".partial") {
+		if strings.HasPrefix(p, "/unit-update/") && strings.Contains(p, "partial-") {
 			t.Fatalf("temporary file left behind: %s", p)
 		}
 	}
@@ -201,5 +203,44 @@ func TestAbout(t *testing.T) {
 
 	if u.Total == nil || u.Used == nil || u.Free == nil || *u.Free != *u.Total-*u.Used {
 		t.Fatalf("usage = %+v", u)
+	}
+}
+
+func TestTrashedHiddenWhileListingLags(t *testing.T) {
+	ctx := t.Context()
+	f := newFs(t, "unit-ghost")
+
+	srv.KeepTrashedListed(100)
+	t.Cleanup(func() { srv.KeepTrashedListed(0) })
+
+	o := put(ctx, t, f, "a.txt", "old")
+	if err := o.Remove(ctx); err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+
+	if _, err := f.NewObject(ctx, "a.txt"); !errors.Is(err, fs.ErrorObjectNotFound) {
+		t.Fatalf("NewObject after Remove error = %v, want ErrorObjectNotFound", err)
+	}
+
+	entries, err := f.List(ctx, "")
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("List after Remove = %v, %v; want empty", entries, err)
+	}
+
+	// Removing it again: the service answers ErrorPostDelete.
+	if err := o.Remove(ctx); !errors.Is(err, fs.ErrorObjectNotFound) {
+		t.Fatalf("second Remove error = %v, want ErrorObjectNotFound", err)
+	}
+
+	// A new upload under the same name is a fresh file, not an update of the
+	// trashed one.
+	put(ctx, t, f, "a.txt", "new")
+
+	if data, ok := srv.File("/unit-ghost/a.txt"); !ok || string(data) != "new" {
+		t.Fatalf("content = %q, %v", data, ok)
+	}
+
+	if err := f.Rmdir(ctx, ""); !errors.Is(err, fs.ErrorDirectoryNotEmpty) {
+		t.Fatalf("Rmdir of a non-empty folder error = %v", err)
 	}
 }

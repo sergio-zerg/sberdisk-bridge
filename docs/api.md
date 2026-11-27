@@ -15,7 +15,8 @@ Observed from the official web app (files.sberdisk.ru), November 2026. Undocumen
 - Names (checked 27.11.2026): `: * ? " < > | \ #` → `400 InvalidFiles.0.toPath`; spaces around a name are
   trimmed. A folder named `．．` and a name of mixed punctuation got `403`, and then every request got `403`
   for several minutes — a filter in front of the API, presumably.
-- A listing right after an upload or a rename can miss the change for a few seconds.
+- A listing right after an upload, a rename or a delete can lag for seconds (a trashed file has stayed listed
+  for more than 7 s). Trashing an item already in the trash: `422 ErrorPostDelete` ("Файл не найден.").
 
 ## Endpoints
 
