@@ -2,6 +2,13 @@
 
 <p align="center"><img src="docs/cover.png" alt="sberdisk-bridge" width="100%"></p>
 
+[![CI](https://github.com/sergio-zerg/sberdisk-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/sergio-zerg/sberdisk-bridge/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/sergio-zerg/sberdisk-bridge.svg)](https://pkg.go.dev/github.com/sergio-zerg/sberdisk-bridge)
+[![Go Report Card](https://goreportcard.com/badge/github.com/sergio-zerg/sberdisk-bridge)](https://goreportcard.com/report/github.com/sergio-zerg/sberdisk-bridge)
+![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+![Status](https://img.shields.io/badge/status-alpha-orange)
+
 # sberdisk-bridge
 
 **Unofficial** Go toolkit for [SberDisk](https://sberdisk.ru): a client library, a command-line tool, and — in progress — an MCP server, an rclone backend and a tray app.
