@@ -1,0 +1,182 @@
+package sberdisk_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rclone/rclone/backend/crypt"
+	"github.com/rclone/rclone/fs"
+	"github.com/rclone/rclone/fs/config/obscure"
+	"github.com/rclone/rclone/fs/object"
+	"github.com/rclone/rclone/fstest/fstests"
+
+	"github.com/sergio-zerg/sberdisk-bridge/internal/fakedisk"
+	"github.com/sergio-zerg/sberdisk-bridge/rclone/backend/sberdisk"
+)
+
+// srv is the fake service when the tests run against it.
+var srv *fakedisk.Server
+
+// TestMain points the TestSberDisk remote at an in-memory fake of the service
+// unless a real remote is configured with RCLONE_TEST_REAL=1.
+func TestMain(m *testing.M) {
+	if os.Getenv("RCLONE_TEST_REAL") != "" {
+		os.Exit(m.Run())
+	}
+
+	srv = fakedisk.Start()
+	for k, v := range map[string]string{
+		"RCLONE_CONFIG_TESTSBERDISK_TYPE":                "sberdisk",
+		"RCLONE_CONFIG_TESTSBERDISK_COOKIE":              fakedisk.Cookie,
+		"RCLONE_CONFIG_TESTSBERDISK_API_URL":             srv.URL,
+		"RCLONE_CONFIG_TESTSBERDISK_UPLOAD_URL":          srv.URL,
+		"RCLONE_CONFIG_TESTSBERDISK_REQUESTS_PER_SECOND": "0",
+		// crypt on top of SberDisk, as users are expected to run it.
+		"RCLONE_CONFIG_TESTSBERDISKCRYPT_TYPE":     "crypt",
+		"RCLONE_CONFIG_TESTSBERDISKCRYPT_REMOTE":   "TestSberDisk:crypt",
+		"RCLONE_CONFIG_TESTSBERDISKCRYPT_PASSWORD": obscure.MustObscure("test-password"),
+	} {
+		_ = os.Setenv(k, v)
+	}
+
+	code := m.Run()
+
+	srv.Close()
+	os.Exit(code)
+}
+
+// TestIntegration runs the standard rclone backend test suite.
+func TestIntegration(t *testing.T) {
+	fstests.Run(t, &fstests.Opt{
+		RemoteName: "TestSberDisk:",
+		NilObject:  (*sberdisk.Object)(nil),
+	})
+}
+
+// TestIntegrationCrypt runs the suite through rclone's crypt backend.
+func TestIntegrationCrypt(t *testing.T) {
+	if srv == nil {
+		t.Skip("runs against the fake only")
+	}
+
+	fstests.Run(t, &fstests.Opt{
+		RemoteName:                   "TestSberDiskCrypt:",
+		NilObject:                    (*crypt.Object)(nil),
+		UnimplementableFsMethods:     []string{"OpenWriterAt", "OpenChunkWriter"},
+		UnimplementableObjectMethods: []string{"MimeType"},
+	})
+}
+
+// newFs returns a remote rooted at a fresh folder of the fake.
+func newFs(t *testing.T, root string) fs.Fs {
+	t.Helper()
+
+	if srv == nil {
+		t.Skip("runs against the fake only")
+	}
+
+	f, err := fs.NewFs(t.Context(), "TestSberDisk:"+root)
+	if err != nil {
+		t.Fatalf("NewFs: %v", err)
+	}
+
+	return f
+}
+
+func put(ctx context.Context, t *testing.T, f fs.Fs, remote, content string) fs.Object {
+	t.Helper()
+
+	src := object.NewStaticObjectInfo(remote, time.Now(), int64(len(content)), true, nil, f)
+
+	o, err := f.Put(ctx, strings.NewReader(content), src)
+	if err != nil {
+		t.Fatalf("Put %s: %v", remote, err)
+	}
+
+	return o
+}
+
+func TestUpdateLeavesNoPartialFile(t *testing.T) {
+	ctx := t.Context()
+	f := newFs(t, "unit-update")
+
+	put(ctx, t, f, "a.txt", "old")
+	put(ctx, t, f, "a.txt", "new content") // goes through Update
+
+	data, ok := srv.File("/unit-update/a.txt")
+	if !ok || string(data) != "new content" {
+		t.Fatalf("content = %q, %v", data, ok)
+	}
+
+	for _, p := range srv.Paths() {
+		if strings.HasPrefix(p, "/unit-update/") && strings.HasSuffix(p, ".partial") {
+			t.Fatalf("temporary file left behind: %s", p)
+		}
+	}
+}
+
+func TestMoveRenamesWithinFolderOnly(t *testing.T) {
+	ctx := t.Context()
+	f := newFs(t, "unit-move")
+	mover, ok := f.(fs.Mover)
+
+	if !ok {
+		t.Fatal("backend does not implement fs.Mover")
+	}
+
+	o := put(ctx, t, f, "dir/a.txt", "x")
+
+	moved, err := mover.Move(ctx, o, "dir/b.txt")
+	if err != nil {
+		t.Fatalf("Move within folder: %v", err)
+	}
+
+	if moved.Remote() != "dir/b.txt" || srv.Exists("/unit-move/dir/a.txt") || !srv.Exists("/unit-move/dir/b.txt") {
+		t.Fatalf("after rename: remote %s, paths %v", moved.Remote(), srv.Paths())
+	}
+
+	if _, err := mover.Move(ctx, moved, "other/b.txt"); !errors.Is(err, fs.ErrorCantMove) {
+		t.Fatalf("Move across folders error = %v, want ErrorCantMove", err)
+	}
+}
+
+func TestPutStreamOfUnknownSize(t *testing.T) {
+	ctx := t.Context()
+	f := newFs(t, "unit-stream")
+	content := bytes.Repeat([]byte("abc"), 1000)
+
+	src := object.NewStaticObjectInfo("s.bin", time.Now(), -1, true, nil, f)
+
+	o, err := f.Features().PutStream(ctx, io.NopCloser(bytes.NewReader(content)), src)
+	if err != nil {
+		t.Fatalf("PutStream: %v", err)
+	}
+
+	if o.Size() != int64(len(content)) {
+		t.Fatalf("size = %d, want %d", o.Size(), len(content))
+	}
+
+	data, _ := srv.File("/unit-stream/s.bin")
+	if !bytes.Equal(data, content) {
+		t.Fatal("stored content differs")
+	}
+}
+
+func TestAbout(t *testing.T) {
+	f := newFs(t, "")
+
+	u, err := f.Features().About(t.Context())
+	if err != nil {
+		t.Fatalf("About: %v", err)
+	}
+
+	if u.Total == nil || u.Used == nil || u.Free == nil || *u.Free != *u.Total-*u.Used {
+		t.Fatalf("usage = %+v", u)
+	}
+}
