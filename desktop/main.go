@@ -3,23 +3,29 @@
 // window and copies a chosen folder to SberDisk. The session cookie is kept in
 // the system secret store.
 //
-// v0.2: status, sign-in (macOS), sign-out, one-way copy of one folder.
-// Two-way sync, mounting and encryption are not done yet.
+// v0.3: status, sign-in (macOS), sign-out, one-way copy of one folder, the
+// disk as a folder (~/SberDisk, with macFUSE and the cmount build tag), own
+// icons for light and dark menu bars. Two-way sync and encryption are not done.
 package main
 
 import (
 	"context"
 	"errors"
 	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
-	"github.com/wailsapp/wails/v3/pkg/icons"
 
 	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/config"
 	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/copier"
+	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/drive"
+	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/rcfs"
 	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/status"
 	"github.com/sergio-zerg/sberdisk-bridge/internal/session"
 	"github.com/sergio-zerg/sberdisk-bridge/pkg/sberdisk"
@@ -48,6 +54,7 @@ type tray struct {
 	menu                                   *application.Menu
 	line, signIn, signOut                  *application.MenuItem
 	folderLine, copyLine, copyNow, autoBox *application.MenuItem
+	driveLine, mountItem, openDrive        *application.MenuItem
 
 	cfgPath string
 
@@ -55,6 +62,8 @@ type tray struct {
 	state    status.State
 	cfg      config.Config
 	copying  bool
+	disk     *drive.Drive // nil when not mounted
+	mounting bool
 	login    *application.WebviewWindow
 	checkNow chan struct{}
 }
@@ -63,6 +72,7 @@ func main() {
 	app := application.New(application.Options{
 		Name:        "SberDisk bridge",
 		Description: "Unofficial SberDisk tray app",
+		Icon:        appIcon,
 		Mac:         application.MacOptions{ActivationPolicy: application.ActivationPolicyAccessory},
 	})
 
@@ -89,7 +99,7 @@ func main() {
 
 func (t *tray) build() {
 	t.icon = t.app.SystemTray.New()
-	t.icon.SetTemplateIcon(icons.SystrayMacTemplate)
+	setTrayIcon(t.icon, false)
 
 	m := t.app.NewMenu()
 	t.menu = m
@@ -105,6 +115,11 @@ func (t *tray) build() {
 	t.signOut = m.Add("Выйти из аккаунта").OnClick(func(*application.Context) { t.doSignOut() })
 
 	m.AddSeparator()
+	t.driveLine = m.Add("").SetEnabled(false)
+	t.mountItem = m.Add("Подключить диск как папку").OnClick(func(*application.Context) { go t.toggleMount() })
+	t.openDrive = m.Add("Открыть папку СберДиска").OnClick(func(*application.Context) { t.openMounted() })
+
+	m.AddSeparator()
 	t.folderLine = m.Add("").SetEnabled(false)
 	t.copyLine = m.Add("Копирование: ещё не было").SetEnabled(false)
 	m.Add("Выбрать папку для копирования…").OnClick(func(*application.Context) { go t.chooseFolder() })
@@ -115,7 +130,7 @@ func (t *tray) build() {
 
 	m.AddSeparator()
 	m.Add("Неофициальное приложение, не связано со СберДиском").SetEnabled(false)
-	m.Add("Закрыть").OnClick(func(*application.Context) { t.app.Quit() })
+	m.Add("Закрыть").OnClick(func(*application.Context) { go t.quit() })
 
 	t.icon.SetMenu(m)
 	t.show(status.State{})
@@ -196,6 +211,7 @@ func (t *tray) showCopy(line string) {
 func (t *tray) refresh() {
 	t.mu.Lock()
 	s, cfg, copying := t.state, t.cfg, t.copying
+	mounted, mounting := t.disk != nil, t.mounting
 	t.mu.Unlock()
 
 	application.InvokeAsync(func() {
@@ -212,6 +228,27 @@ func (t *tray) refresh() {
 
 		t.copyNow.SetEnabled(cfg.CopyFrom != "" && s.Kind == status.SignedIn && !copying)
 		t.autoBox.SetChecked(cfg.AutoCopy)
+
+		switch {
+		case !drive.Supported:
+			t.driveLine.SetLabel("Диск как папка: в этой сборке нет")
+		case mounting:
+			t.driveLine.SetLabel("Диск как папка: подключение…")
+		case mounted:
+			t.driveLine.SetLabel("Диск как папка: " + mountDir())
+		default:
+			t.driveLine.SetLabel("Диск как папка: не подключён")
+		}
+
+		if mounted {
+			t.mountItem.SetLabel("Отключить диск")
+		} else {
+			t.mountItem.SetLabel("Подключить диск как папку")
+		}
+
+		setTrayIcon(t.icon, mounted)
+		t.mountItem.SetEnabled(drive.Supported && !mounting && (mounted || s.Kind == status.SignedIn))
+		t.openDrive.SetEnabled(mounted)
 		t.menu.Update()
 	})
 }
@@ -399,4 +436,123 @@ func (t *tray) doSignOut() {
 
 		t.show(status.State{Kind: status.SignedOut})
 	}()
+}
+
+// mountDir is where the disk is mounted: ~/SberDisk.
+func mountDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "SberDisk"
+	}
+
+	return filepath.Join(home, "SberDisk")
+}
+
+// toggleMount mounts the disk as a folder, or unmounts it.
+func (t *tray) toggleMount() {
+	t.mu.Lock()
+	if t.mounting {
+		t.mu.Unlock()
+
+		return
+	}
+
+	t.mounting = true
+	d := t.disk
+	t.mu.Unlock()
+
+	defer func() {
+		t.mu.Lock()
+		t.mounting = false
+		t.mu.Unlock()
+		t.refresh()
+	}()
+
+	t.refresh()
+
+	if d != nil {
+		if err := d.Unmount(); err != nil {
+			t.showCopy(err.Error())
+
+			return
+		}
+
+		t.mu.Lock()
+		t.disk = nil
+		t.mu.Unlock()
+		log.Printf("disk unmounted from %s", d.Dir)
+
+		return
+	}
+
+	cookie, err := t.store.Load()
+	if err != nil {
+		t.showCopy("Диск как папка: нет сессии — войдите")
+
+		return
+	}
+
+	f, err := rcfs.SberDisk(context.Background(), cookie, "/", rcfs.Options{})
+	if err != nil {
+		t.showCopy("Диск как папка: " + err.Error())
+
+		return
+	}
+
+	d, err = drive.Mount(f, mountDir())
+	if err != nil {
+		t.showCopy(err.Error())
+
+		return
+	}
+
+	t.mu.Lock()
+	t.disk = d
+	t.mu.Unlock()
+	log.Printf("disk mounted at %s", d.Dir)
+
+	t.openMounted()
+}
+
+// openMounted shows the mounted disk in Finder (or the file manager).
+func (t *tray) openMounted() {
+	t.mu.Lock()
+	d := t.disk
+	t.mu.Unlock()
+
+	if d == nil {
+		return
+	}
+
+	opener := "xdg-open"
+	switch runtime.GOOS {
+	case "darwin":
+		opener = "open"
+	case "windows":
+		opener = "explorer"
+	}
+
+	if err := exec.CommandContext(context.Background(), opener, d.Dir).Start(); err != nil { //nolint:gosec // fixed program, our own folder
+		log.Printf("open folder: %v", err)
+	}
+}
+
+// quit unmounts the disk, if mounted, and quits.
+func (t *tray) quit() {
+	t.mu.Lock()
+	d := t.disk
+	t.disk = nil
+	t.mu.Unlock()
+
+	if d != nil {
+		if err := d.Unmount(); err != nil {
+			log.Printf("unmount on quit: %v; unmounting anyway, the rest uploads at the next mount", err)
+
+			if err := d.ForceUnmount(); err != nil {
+				log.Printf("force unmount: %v", err)
+			}
+		}
+	}
+
+	t.app.Quit()
 }
