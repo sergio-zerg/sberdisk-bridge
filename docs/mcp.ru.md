@@ -17,7 +17,8 @@ go install github.com/sergio-zerg/sberdisk-bridge/cmd/sberdisk-mcp@latest
 Скопируйте заголовок запроса `Cookie` из браузера, где вы вошли в СберДиск (DevTools → Network → любой запрос к `apigw.sberdisk.ru` → Request Headers → Cookie), и:
 
 - положите его в переменную окружения `SBERDISK_COOKIE`, или
-- сохраните в файл, доступный только вам (`chmod 600`), и передайте `-cookie-file <путь>` — так cookie не попадёт в конфиг клиента.
+- сохраните в файл, доступный только вам (`chmod 600`), и передайте `-cookie-file <путь>` — так cookie не попадёт в конфиг клиента;
+- или войдите в приложении в трее [`sberdisk-tray`](desktop.ru.md) и передайте `-cookie-keyring`: сервер возьмёт сессию, которую приложение сохранило в системном хранилище секретов (на macOS — Связка ключей; при первом запуске macOS спросит доступ — выберите «Разрешать всегда»). В файл ничего не пишется.
 
 Когда сессия истекает, инструменты возвращают ошибку с просьбой обновить cookie.
 
@@ -44,6 +45,7 @@ go install github.com/sergio-zerg/sberdisk-bridge/cmd/sberdisk-mcp@latest
 | --- | --- | --- |
 | `-root` | `/` | доступ только к этой папке и вложенным |
 | `-cookie-file` | — | читать cookie из файла, если `SBERDISK_COOKIE` пуст |
+| `-cookie-keyring` | выкл. | если cookie не задан иначе, взять сессию, которую `sberdisk-tray` сохранил в системном хранилище секретов; читается один раз при запуске — после повторного входа перезапустите клиент |
 | `-read-only` | выкл. | только `about`, `list`, `stat`, `read` |
 | `-allow-destructive` | выкл. | добавить `trash` и `rename` |
 | `-max-read-bytes` | 1048576 | наибольший объём текста от `read` |
@@ -64,6 +66,8 @@ go install github.com/sergio-zerg/sberdisk-bridge/cmd/sberdisk-mcp@latest
   }
 }
 ```
+
+С приложением в трее — `"args": ["-cookie-keyring", "-root", "/AI"]`.
 
 Перезапустите Claude Desktop. Начните с узкого `-root` и без `-allow-destructive`.
 

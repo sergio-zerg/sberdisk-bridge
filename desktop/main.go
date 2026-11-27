@@ -17,8 +17,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/icons"
 
-	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/session"
 	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/status"
+	"github.com/sergio-zerg/sberdisk-bridge/internal/session"
 	"github.com/sergio-zerg/sberdisk-bridge/pkg/sberdisk"
 )
 
