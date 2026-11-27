@@ -1,3 +1,5 @@
+**English** | [Русский](README.ru.md)
+
 # sberdisk-bridge
 
 **Unofficial** Go toolkit for [SberDisk](https://sberdisk.ru): a client library, a command-line tool, and — in progress — an MCP server, an rclone backend and a tray app.
@@ -13,6 +15,8 @@
 | `cmd/sberdisk-mcp` — MCP server for AI agents | 🚧 next |
 | rclone backend | 🗓 planned |
 | Tray app (macOS, Windows, Linux) | 🗓 planned |
+
+Details — [roadmap](ROADMAP.md).
 
 ## Architecture
 

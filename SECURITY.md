@@ -1,3 +1,5 @@
+**English** | [Русский](SECURITY.ru.md)
+
 # Security
 
 - Never commit or share your `SBERDISK_COOKIE` — it grants full access to your disk until the session expires. Log out in the browser to revoke it.

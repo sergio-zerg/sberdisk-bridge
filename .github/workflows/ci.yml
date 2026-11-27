@@ -45,6 +45,8 @@ jobs:
       - uses: golangci/golangci-lint-action@v9
         with:
           version: latest
+      - name: Docs have RU and EN versions
+        run: ./scripts/check-docs-i18n.sh
 
   security:
     name: Security

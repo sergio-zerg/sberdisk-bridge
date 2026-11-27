@@ -1,3 +1,5 @@
+**English** | [Русский](api.ru.md)
+
 # SberDisk web API notes
 
 Observed from the official web app (files.sberdisk.ru), November 2026. Undocumented; may change without notice.
