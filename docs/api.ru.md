@@ -8,7 +8,8 @@
 
 - База API: `https://apigw.sberdisk.ru`; загрузка: `https://upload.sberdisk.ru`; скачивание: `https://download.sberdisk.ru`.
 - Авторизация: cookie сессии (httpOnly), которую ставит вход на сайте.
-- Обязательные заголовки: `Language: ru`, `Platform: web` — без `Language` API отвечает `422 InvalidLanguage`.
+- Обязательные заголовки: `Origin: https://files.sberdisk.ru` (без него — `422 InvalidHeaderOrigin`, проверяется раньше сессии), `Language: ru` (без него — `422 InvalidLanguage`), `Platform: web`. Клиент также шлёт `Referer`.
+- Нет сессии или она анонимная: `401 InvalidAuthorization`. Cookie сессии — `api_session` на `apigw.sberdisk.ru` (httpOnly).
 - Ошибки: JSON `{"codeId": ..., "code": "...", "message": "..."}`.
 
 ## Методы

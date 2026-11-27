@@ -27,6 +27,9 @@ import (
 const (
 	DefaultAPIURL    = "https://apigw.sberdisk.ru"
 	DefaultUploadURL = "https://upload.sberdisk.ru"
+	// webOrigin is the web app the API expects requests from: without an
+	// Origin header the live API answers 422 InvalidHeaderOrigin.
+	webOrigin = "https://files.sberdisk.ru"
 )
 
 // Default politeness limits. The service terms allow the operator to limit or
@@ -109,6 +112,8 @@ func (c *Client) newRequest(ctx context.Context, method, url string, body io.Rea
 	// The service rejects requests without these headers (422 InvalidLanguage).
 	req.Header.Set("Language", "ru")
 	req.Header.Set("Platform", "web")
+	req.Header.Set("Origin", webOrigin)
+	req.Header.Set("Referer", webOrigin+"/")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", userAgent)
 

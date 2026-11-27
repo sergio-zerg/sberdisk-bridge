@@ -169,8 +169,15 @@ func (s *Server) add(p string, folder bool, data []byte) *item {
 
 func auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The live API checks Origin before the session.
+		if r.Header.Get("Origin") != "https://files.sberdisk.ru" {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"code": "InvalidHeaderOrigin"})
+
+			return
+		}
+
 		if r.Header.Get("Cookie") != Cookie {
-			writeJSON(w, http.StatusUnauthorized, map[string]any{"code": "Unauthorized"})
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"code": "InvalidAuthorization"})
 
 			return
 		}

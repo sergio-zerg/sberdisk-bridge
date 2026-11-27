@@ -8,7 +8,8 @@ Observed from the official web app (files.sberdisk.ru), November 2026. Undocumen
 
 - API base: `https://apigw.sberdisk.ru`; uploads: `https://upload.sberdisk.ru`; downloads: `https://download.sberdisk.ru`.
 - Auth: session cookie (httpOnly) set by the web login.
-- Required headers: `Language: ru`, `Platform: web` — without `Language` the API returns `422 InvalidLanguage`.
+- Required headers: `Origin: https://files.sberdisk.ru` (without it — `422 InvalidHeaderOrigin`, checked before the session), `Language: ru` (without it — `422 InvalidLanguage`), `Platform: web`. The client also sends `Referer`.
+- A missing or anonymous session: `401 InvalidAuthorization`. The session cookie is `api_session` on `apigw.sberdisk.ru` (httpOnly).
 - Errors: JSON `{"codeId": ..., "code": "...", "message": "..."}`.
 
 ## Endpoints
