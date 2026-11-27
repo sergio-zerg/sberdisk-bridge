@@ -1,9 +1,10 @@
 // Command sberdisk-tray is an unofficial SberDisk tray app: it shows whether
-// the session works and how much of the disk is used, and signs in inside its
-// own window. The session cookie is kept in the system secret store.
+// the session works and how much of the disk is used, signs in inside its own
+// window and copies a chosen folder to SberDisk. The session cookie is kept in
+// the system secret store.
 //
-// v0.1: status, sign-in (macOS), sign-out. Sync, mounting and encryption
-// are not done yet.
+// v0.2: status, sign-in (macOS), sign-out, one-way copy of one folder.
+// Two-way sync, mounting and encryption are not done yet.
 package main
 
 import (
@@ -17,6 +18,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/icons"
 
+	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/config"
+	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/copier"
 	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/status"
 	"github.com/sergio-zerg/sberdisk-bridge/internal/session"
 	"github.com/sergio-zerg/sberdisk-bridge/pkg/sberdisk"
@@ -29,6 +32,8 @@ const (
 
 	// checkEvery keeps the load gentle: one quota request per period.
 	checkEvery = 10 * time.Minute
+	// copyEvery is the period of the automatic copy.
+	copyEvery = 30 * time.Minute
 	// loginPoll is how often the login window's cookies are read (locally).
 	loginPoll = 3 * time.Second
 	// loginTimeout closes a sign-in nobody finished.
@@ -40,11 +45,16 @@ type tray struct {
 	icon  *application.SystemTray
 	store session.Store
 
-	line, signIn, signOut *application.MenuItem
-	menu                  *application.Menu
+	menu                                   *application.Menu
+	line, signIn, signOut                  *application.MenuItem
+	folderLine, copyLine, copyNow, autoBox *application.MenuItem
+
+	cfgPath string
 
 	mu       sync.Mutex
 	state    status.State
+	cfg      config.Config
+	copying  bool
 	login    *application.WebviewWindow
 	checkNow chan struct{}
 }
@@ -57,9 +67,20 @@ func main() {
 	})
 
 	t := &tray{app: app, store: session.Keyring{}, checkNow: make(chan struct{}, 1)}
+
+	var err error
+	if t.cfgPath, err = config.Path(); err != nil {
+		log.Fatal(err)
+	}
+
+	if t.cfg, err = config.Load(t.cfgPath); err != nil {
+		log.Printf("settings: %v (starting with none)", err)
+	}
+
 	t.build()
 
 	go t.loop()
+	go t.autoCopyLoop()
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
@@ -70,22 +91,33 @@ func (t *tray) build() {
 	t.icon = t.app.SystemTray.New()
 	t.icon.SetTemplateIcon(icons.SystrayMacTemplate)
 
-	t.menu = t.app.NewMenu()
-	t.line = t.menu.Add(status.State{}.Line()).SetEnabled(false)
-	t.menu.AddSeparator()
-	t.signIn = t.menu.Add("Войти…").OnClick(func(*application.Context) { t.openLogin() })
-	t.menu.Add("Проверить сейчас").OnClick(func(*application.Context) { t.requestCheck() })
-	t.menu.Add("Открыть СберДиск в браузере").OnClick(func(*application.Context) {
+	m := t.app.NewMenu()
+	t.menu = m
+	t.line = m.Add(status.State{}.Line()).SetEnabled(false)
+	m.AddSeparator()
+	t.signIn = m.Add("Войти…").OnClick(func(*application.Context) { t.openLogin() })
+	m.Add("Проверить сейчас").OnClick(func(*application.Context) { t.requestCheck() })
+	m.Add("Открыть СберДиск в браузере").OnClick(func(*application.Context) {
 		if err := t.app.Browser.OpenURL(webURL); err != nil {
 			log.Printf("open browser: %v", err)
 		}
 	})
-	t.signOut = t.menu.Add("Выйти из аккаунта").OnClick(func(*application.Context) { t.doSignOut() })
-	t.menu.AddSeparator()
-	t.menu.Add("Неофициальное приложение, не связано со СберДиском").SetEnabled(false)
-	t.menu.Add("Закрыть").OnClick(func(*application.Context) { t.app.Quit() })
+	t.signOut = m.Add("Выйти из аккаунта").OnClick(func(*application.Context) { t.doSignOut() })
 
-	t.icon.SetMenu(t.menu)
+	m.AddSeparator()
+	t.folderLine = m.Add("").SetEnabled(false)
+	t.copyLine = m.Add("Копирование: ещё не было").SetEnabled(false)
+	m.Add("Выбрать папку для копирования…").OnClick(func(*application.Context) { go t.chooseFolder() })
+	t.copyNow = m.Add("Копировать сейчас").OnClick(func(*application.Context) { go t.runCopy() })
+	t.autoBox = m.AddCheckbox("Копировать каждые 30 минут", t.cfg.AutoCopy).OnClick(func(c *application.Context) {
+		t.setAuto(c.ClickedMenuItem().Checked())
+	})
+
+	m.AddSeparator()
+	m.Add("Неофициальное приложение, не связано со СберДиском").SetEnabled(false)
+	m.Add("Закрыть").OnClick(func(*application.Context) { t.app.Quit() })
+
+	t.icon.SetMenu(m)
 	t.show(status.State{})
 }
 
@@ -149,14 +181,129 @@ func (t *tray) show(s status.State) {
 	t.mu.Unlock()
 
 	log.Printf("state: %s", s.Line())
+	t.refresh()
+}
+
+// showCopy sets the copy status line.
+func (t *tray) showCopy(line string) {
+	log.Printf("%s", line)
+
+	application.InvokeAsync(func() { t.copyLine.SetLabel(line) })
+	t.refresh()
+}
+
+// refresh updates the menu from the current state and settings.
+func (t *tray) refresh() {
+	t.mu.Lock()
+	s, cfg, copying := t.state, t.cfg, t.copying
+	t.mu.Unlock()
 
 	application.InvokeAsync(func() {
 		t.line.SetLabel(s.Line())
 		t.signIn.SetEnabled(s.Kind != status.SignedIn && s.Kind != status.Checking)
 		t.signOut.SetEnabled(s.CanSignOut())
 		t.icon.SetTooltip(s.Tooltip())
+
+		if cfg.CopyFrom == "" {
+			t.folderLine.SetLabel("Папка для копирования не выбрана")
+		} else {
+			t.folderLine.SetLabel(cfg.CopyFrom + " → СберДиск " + cfg.CopyTo)
+		}
+
+		t.copyNow.SetEnabled(cfg.CopyFrom != "" && s.Kind == status.SignedIn && !copying)
+		t.autoBox.SetChecked(cfg.AutoCopy)
 		t.menu.Update()
 	})
+}
+
+// chooseFolder asks for the local folder to copy.
+func (t *tray) chooseFolder() {
+	dir, err := t.app.Dialog.OpenFile().
+		SetTitle("Папка, которую копировать в СберДиск").
+		CanChooseDirectories(true).CanChooseFiles(false).CanCreateDirectories(false).
+		PromptForSingleSelection()
+	if err != nil || dir == "" {
+		return
+	}
+
+	t.mu.Lock()
+	t.cfg.CopyFrom = dir
+	t.cfg.CopyTo = config.DefaultCopyTo(dir)
+	cfg := t.cfg
+	t.mu.Unlock()
+
+	t.saveConfig(cfg)
+	t.refresh()
+}
+
+func (t *tray) setAuto(on bool) {
+	t.mu.Lock()
+	t.cfg.AutoCopy = on
+	cfg := t.cfg
+	t.mu.Unlock()
+
+	t.saveConfig(cfg)
+	t.refresh()
+}
+
+func (t *tray) saveConfig(cfg config.Config) {
+	if err := config.Save(t.cfgPath, cfg); err != nil {
+		t.showCopy("Настройки не сохранены: " + err.Error())
+	}
+}
+
+// autoCopyLoop copies every copyEvery while automatic copying is on.
+func (t *tray) autoCopyLoop() {
+	tick := time.NewTicker(copyEvery)
+	defer tick.Stop()
+
+	for range tick.C {
+		t.mu.Lock()
+		on := t.cfg.AutoCopy && t.cfg.CopyFrom != "" && t.state.Kind == status.SignedIn
+		t.mu.Unlock()
+
+		if on {
+			t.runCopy()
+		}
+	}
+}
+
+// runCopy copies the chosen folder once; a copy already running is not
+// started again.
+func (t *tray) runCopy() {
+	t.mu.Lock()
+	if t.copying || t.cfg.CopyFrom == "" {
+		t.mu.Unlock()
+
+		return
+	}
+
+	t.copying = true
+	from, to := t.cfg.CopyFrom, t.cfg.CopyTo
+	t.mu.Unlock()
+
+	defer func() {
+		t.mu.Lock()
+		t.copying = false
+		t.mu.Unlock()
+		t.refresh()
+	}()
+
+	cookie, err := t.store.Load()
+	if err != nil {
+		t.showCopy("Копирование: нет сессии — войдите")
+
+		return
+	}
+
+	t.showCopy("Копирование: идёт…")
+
+	res, err := copier.Copy(context.Background(), cookie, from, to, copier.Options{})
+	if errors.Is(err, sberdisk.ErrUnauthorized) {
+		t.show(status.State{Kind: status.Expired})
+	}
+
+	t.showCopy(status.CopyLine(time.Now(), res.Files, res.Bytes, err))
 }
 
 // openLogin opens the SberDisk site in the app's own window; the owner signs

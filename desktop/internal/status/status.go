@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sergio-zerg/sberdisk-bridge/pkg/sberdisk"
 )
@@ -100,3 +101,47 @@ func groupThousands(n int64) string {
 
 	return b.String()
 }
+
+// CopyLine is the menu line after a copy finished at at.
+func CopyLine(at time.Time, files, bytes int64, err error) string {
+	line := "Копирование " + at.Format("15:04") + ": " + Files(files) + ", " + Size(bytes)
+	if err != nil {
+		return line + " — ошибка: " + err.Error()
+	}
+
+	return line
+}
+
+// Files says how many files were uploaded, in Russian: "1 файл", "3 файла",
+// "5 файлов".
+func Files(n int64) string {
+	word := "файлов"
+
+	switch {
+	case n%100 >= 11 && n%100 <= 14:
+	case n%10 == 1:
+		word = "файл"
+	case n%10 >= 2 && n%10 <= 4:
+		word = "файла"
+	}
+
+	return strconv.FormatInt(n, 10) + " " + word
+}
+
+// Size formats a byte count: "0 Б", "512 Б", "1,5 КБ", "3,2 МБ", "1,3 ГБ".
+func Size(b int64) string {
+	const k = 1024
+
+	switch {
+	case b < k:
+		return strconv.FormatInt(b, 10) + " Б"
+	case b < k*k:
+		return decimal(float64(b)/k) + " КБ"
+	case b < k*k*k:
+		return decimal(float64(b)/(k*k)) + " МБ"
+	default:
+		return GB(b)
+	}
+}
+
+func decimal(v float64) string { return strings.Replace(fmt.Sprintf("%.1f", v), ".", ",", 1) }
