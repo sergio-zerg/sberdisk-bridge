@@ -9,8 +9,8 @@
 > Unofficial. Not affiliated with SberBank or the SberDisk operator. The web API is undocumented and can change without notice.
 
 **Status:** passes rclone's own backend test suite (`fstests`) — plain and through `crypt` — against an
-in-memory fake of the service, and plain against the live service (27.11.2026: 71 passed, 0 failed) with the
-`FsEncoding` group skipped — see [Names](#names).
+in-memory fake of the service, and against the live service on 27.11.2026: plain 71 passed, through `crypt` 98
+passed, 0 failed; the plain run skips the `FsEncoding` group — see [Names](#names).
 
 ## Install
 
@@ -68,8 +68,10 @@ Checked live on 27.11.2026:
   request was refused for several minutes**. Names that read as `..` are refused on the client. Other such
   names were not probed further, to keep the load gentle; the live test run skips `FsEncoding` for this
   reason. If you have files with unusual punctuation, expect such a block.
-- A listing right after an upload or a rename can miss the change for a few seconds; the backend does not
-  re-read the object after a change.
+- A listing right after an upload, a rename or a delete can lag for seconds (a trashed file has stayed listed
+  for more than 7 s): the backend does not re-read an object after a change, and hides files and folders it
+  moved to the trash from its listings for 2 minutes. Trashing an item that is already in the trash is `422
+  ErrorPostDelete`.
 
 ## Options
 
@@ -88,3 +90,5 @@ go test -race ./...                      # fstests on the fake: plain and crypt,
 
 With `RCLONE_TEST_REAL=1` and a configured `TestSberDisk:` remote the same suite runs against the live service
 (it creates and deletes files under `rclone-test-*` folders) and skips `FsEncoding`, see [Names](#names).
+`TestIntegrationCrypt` runs live too when a `TestSberDiskCrypt:` remote is configured
+(`RCLONE_CONFIG_TESTSBERDISKCRYPT_TYPE=crypt`, `_REMOTE=TestSberDisk:rclone-test/crypt`, `_PASSWORD=<obscured>`).
