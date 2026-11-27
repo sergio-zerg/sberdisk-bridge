@@ -68,6 +68,7 @@ type tray struct {
 	cfg      config.Config
 	copying  bool
 	disk     *drive.Drive // nil when not mounted
+	mountErr string       // last mount error, shown until the next mount
 	mounting bool
 	login    *application.WebviewWindow
 	checkNow chan struct{}
@@ -229,7 +230,7 @@ func (t *tray) showCopy(line string) {
 func (t *tray) refresh() {
 	t.mu.Lock()
 	s, cfg, copying := t.state, t.cfg, t.copying
-	mounted, mounting := t.disk != nil, t.mounting
+	mounted, mounting, mountErr := t.disk != nil, t.mounting, t.mountErr
 	t.mu.Unlock()
 
 	application.InvokeAsync(func() {
@@ -247,7 +248,11 @@ func (t *tray) refresh() {
 		t.copyNow.SetEnabled(cfg.CopyFrom != "" && s.Kind == status.SignedIn && !copying)
 		t.autoBox.SetChecked(cfg.AutoCopy)
 
-		t.driveLine.SetLabel(driveLine(mounted, mounting))
+		if mountErr != "" && !mounted && !mounting {
+			t.driveLine.SetLabel(mountErr)
+		} else {
+			t.driveLine.SetLabel(driveLine(mounted, mounting))
+		}
 		t.mountItem.SetLabel(map[bool]string{true: "Отключить диск", false: "Подключить диск как папку"}[mounted])
 
 		setTrayIcon(t.icon, mounted)
@@ -259,13 +264,18 @@ func (t *tray) refresh() {
 
 // chooseFolder asks for the local folder to copy.
 func (t *tray) chooseFolder() {
+	log.Printf("menu: choose folder")
 	dir, err := t.app.Dialog.OpenFile().
 		SetTitle("Папка, которую копировать в СберДиск").
 		CanChooseDirectories(true).CanChooseFiles(false).CanCreateDirectories(false).
 		PromptForSingleSelection()
 	if err != nil || dir == "" {
+		log.Printf("choose folder: none chosen (%v)", err)
+
 		return
 	}
+
+	log.Printf("choose folder: %s", dir)
 
 	t.mu.Lock()
 	t.cfg.CopyFrom = dir
@@ -449,9 +459,12 @@ func mountDir() string {
 
 // toggleMount mounts the disk as a folder, or unmounts it.
 func (t *tray) toggleMount() {
+	log.Printf("menu: mount/unmount")
+
 	t.mu.Lock()
 	if t.mounting {
 		t.mu.Unlock()
+		log.Printf("mount: already in progress")
 
 		return
 	}
@@ -500,13 +513,15 @@ func (t *tray) toggleMount() {
 
 	d, err = drive.Mount(f, mountDir())
 	if err != nil {
-		t.showCopy(err.Error())
+		log.Printf("mount: %v", err)
+		t.showMountError(err)
 
 		return
 	}
 
 	t.mu.Lock()
 	t.disk = d
+	t.mountErr = ""
 	t.mu.Unlock()
 	log.Printf("disk mounted at %s", d.Dir)
 
@@ -605,4 +620,12 @@ func driveLine(mounted, mounting bool) string {
 	default:
 		return "Диск как папка: не подключён"
 	}
+}
+
+// showMountError keeps a mount error in the disk line of the menu, where it
+// is seen next to the item that was clicked, until the next mount.
+func (t *tray) showMountError(err error) {
+	t.mu.Lock()
+	t.mountErr = err.Error()
+	t.mu.Unlock()
 }

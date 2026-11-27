@@ -12,7 +12,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/rclone/rclone/cmd/mountlib"
@@ -49,6 +51,13 @@ func Mount(f fs.Fs, dir string) (*Drive, error) {
 
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("диск как папка: %w", err)
+	}
+
+	// Files put into the folder while the disk was not mounted are on this
+	// computer only, and a mount would hide them (seen 28.11.2026).
+	if names := localFiles(dir); len(names) > 0 {
+		return nil, fmt.Errorf("диск как папка: в %s лежат файлы только на этом компьютере (%s) — "+
+			"перенесите их оттуда, иначе подключение их скроет", dir, strings.Join(names, ", "))
 	}
 
 	mo := mountlib.Opt
@@ -128,6 +137,8 @@ func (d *Drive) ForceUnmount() error {
 		return fmt.Errorf("отключить диск: %w", err)
 	}
 
+	removeEmpty(d.Dir)
+
 	return nil
 }
 
@@ -146,4 +157,35 @@ func clearStale(dir string) {
 
 	out, err := exec.CommandContext(ctx, "diskutil", "umount", "force", dir).CombinedOutput() //nolint:gosec // fixed program, our own mount folder
 	fs.Logf(nil, "stale mount at %s: diskutil umount force: %v %s", dir, err, out)
+}
+
+// localFiles lists what lies in dir on this computer, except Finder's
+// .DS_Store.
+func localFiles(dir string) []string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+
+	var names []string
+
+	for _, e := range entries {
+		if e.Name() != ".DS_Store" {
+			names = append(names, e.Name())
+		}
+	}
+
+	return names
+}
+
+// removeEmpty removes the mount folder after unmounting when nothing but
+// .DS_Store is in it, so nothing can be put there by mistake while the disk
+// is not mounted.
+func removeEmpty(dir string) {
+	if len(localFiles(dir)) > 0 {
+		return
+	}
+
+	_ = os.Remove(filepath.Join(dir, ".DS_Store"))
+	_ = os.Remove(dir)
 }
