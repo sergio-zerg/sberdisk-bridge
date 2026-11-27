@@ -16,3 +16,5 @@ cookie.txt
 .idea/
 .vscode/
 .DS_Store
+/rclone/rclone-sberdisk
+/rclone/rclone-sberdisk.exe

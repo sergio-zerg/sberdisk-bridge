@@ -15,7 +15,7 @@ Status: ✅ done · 🚧 in progress · 🗓 planned · ❌ not planned
 ## Next
 
 - 🗓 Move and copy
-- 🗓 **rclone backend** on the same core — sync, encryption (`crypt`), mounting as a folder
+- 🚧 **rclone backend** on the same core — sync, encryption (`crypt`), mounting as a folder: passes rclone's test suite on a fake service; a live check is pending
 - 🗓 Search and share links in the library and the MCP server
 
 ## Later

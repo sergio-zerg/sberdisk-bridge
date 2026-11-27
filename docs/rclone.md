@@ -1,0 +1,74 @@
+**English** | [Русский](rclone.ru.md)
+
+# rclone backend
+
+`rclone/` holds an [rclone](https://rclone.org) backend for SberDisk built on the same core client, and
+`rclone-sberdisk` — rclone with that backend built in. You get everything rclone does — `sync`, `copy`,
+`mount`, `check`, encryption with `crypt` — with SberDisk as a remote.
+
+> Unofficial. Not affiliated with SberBank or the SberDisk operator. The web API is undocumented and can change without notice.
+
+**Status:** passes rclone's own backend test suite (`fstests`) — plain and through `crypt` — against an
+in-memory fake of the service. A run against the live service is pending.
+
+## Install
+
+```sh
+cd rclone
+go build -o rclone-sberdisk ./cmd/rclone-sberdisk
+```
+
+It is a separate Go module so the core library stays free of rclone's dependencies.
+
+## Configure
+
+Copy the `Cookie` request header from a browser where you are logged in to SberDisk (DevTools → Network →
+any request to `apigw.sberdisk.ru` → Request Headers → Cookie):
+
+```sh
+./rclone-sberdisk config create sberdisk sberdisk cookie "<Cookie header>"
+./rclone-sberdisk lsd sberdisk:
+```
+
+Encrypted storage — a `crypt` remote on top:
+
+```sh
+./rclone-sberdisk config create secret crypt remote sberdisk:encrypted password "<password>" --obscure
+./rclone-sberdisk sync ~/Documents secret:documents
+```
+
+## What it does and does not do
+
+| | |
+|---|---|
+| List, read, upload, delete files; create and remove folders | ✅ |
+| Streams of unknown size (`rcat`, `mount`) | ✅ spooled to a temporary file first: the service needs the size up front |
+| Overwrite | ✅ the new version is uploaded under a temporary name, the old one goes to the trash, then the new one is renamed — a failed upload leaves the old file |
+| Read from an offset (`mount`, resumed downloads) | ✅ bytes before the offset are skipped on the client — no Range requests |
+| Rename a file within its folder | ✅ server-side |
+| Move between folders, server-side copy, folder moves | ➖ done by rclone as copy + delete |
+| Hashes | ❌ the service provides none; `check` compares sizes |
+| Modification times | ❌ the service keeps only the upload time; `sync` compares sizes |
+| `about` | ✅ total, used, trash, free |
+| Delete | moves to the SberDisk trash (kept there for 30 days) |
+
+The service's behavior is not guessed: where it has not been observed (uploading over an existing file,
+Range requests, moving between folders) the backend avoids it.
+
+## Options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `cookie` | — | session cookie, required |
+| `requests_per_second` | 4 | request rate limit; the service may limit or block accounts that load it |
+| `encoding` | Base, Ctl, Del, InvalidUtf8 | rclone name encoding |
+
+## Tests
+
+```sh
+cd rclone
+go test -race ./...                      # fstests on the fake: plain and crypt, plus unit tests
+```
+
+With `RCLONE_TEST_REAL=1` and a configured `TestSberDisk:` remote the same suite runs against the live service
+(it creates and deletes files under `rclone-test-*` folders).
