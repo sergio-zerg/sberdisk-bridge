@@ -23,7 +23,7 @@
 | `cmd/sberdisk` — CLI | ✅ about, ls, get, put, mkdir, trash |
 | `cmd/sberdisk-mcp` — MCP server for AI agents | ✅ about, list, stat, read, upload, mkdir; trash and rename behind a flag — [guide](docs/mcp.md) |
 | `rclone/` — rclone backend + `rclone-sberdisk` | ✅ passes rclone `fstests` (plain and `crypt`) on a fake service and on the live service — [guide](docs/rclone.md) |
-| `desktop/` — tray app `sberdisk-tray` | 🚧 v0.1: status, sign-in in the app window (macOS), sign-out; no sync yet — [guide](docs/desktop.md) |
+| `desktop/` — tray app `sberdisk-tray` | 🚧 v0.2: status, sign-in in the app window (macOS), sign-out, one-way copy of a folder; no two-way sync yet — [guide](docs/desktop.md) |
 
 Details — [roadmap](ROADMAP.md).
 
