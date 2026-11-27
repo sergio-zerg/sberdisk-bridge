@@ -1,5 +1,7 @@
 **English** | [Русский](README.ru.md)
 
+<p align="center"><img src="docs/cover.png" alt="sberdisk-bridge" width="100%"></p>
+
 # sberdisk-bridge
 
 **Unofficial** Go toolkit for [SberDisk](https://sberdisk.ru): a client library, a command-line tool, and — in progress — an MCP server, an rclone backend and a tray app.

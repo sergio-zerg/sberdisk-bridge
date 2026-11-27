@@ -1,5 +1,7 @@
 [English](README.md) | **Русский**
 
+<p align="center"><img src="docs/cover.png" alt="sberdisk-bridge" width="100%"></p>
+
 # sberdisk-bridge
 
 **Неофициальный** набор инструментов на Go для [СберДиска](https://sberdisk.ru): библиотека-клиент, консольная утилита, а в разработке — MCP-сервер, модуль для rclone и приложение в трее.
