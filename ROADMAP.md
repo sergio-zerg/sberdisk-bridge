@@ -9,14 +9,14 @@ Status: ✅ done · 🚧 in progress · 🗓 planned · ❌ not planned
 - ✅ **Core library** `pkg/sberdisk` — list, stat, download, upload, create folder, rename, move to trash, quota; rate limiting; typed errors
 - ✅ **CLI** `cmd/sberdisk`
 - ✅ CI on Linux, macOS and Windows; linting, vulnerability and secret scanning
-- 🚧 **MCP server** `cmd/sberdisk-mcp` — lets AI agents (Claude, Cursor, …) work with your disk: list, search, read text files, upload, share links. Destructive tools off by default
+- ✅ **MCP server** `cmd/sberdisk-mcp` — lets AI agents (Claude, Cursor, …) work with your disk: list, stat, read text files, upload, create folders; trash and rename off by default, access limited to a root folder
 - 🚧 Verify against the live service: large files, session lifetime, request limits
 
 ## Next
 
 - 🗓 Move and copy
 - 🗓 **rclone backend** on the same core — sync, encryption (`crypt`), mounting as a folder
-- 🗓 Search and share links in the library
+- 🗓 Search and share links in the library and the MCP server
 
 ## Later
 
