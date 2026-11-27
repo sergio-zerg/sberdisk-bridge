@@ -11,7 +11,7 @@
 
 # sberdisk-bridge
 
-**Unofficial** Go toolkit for [SberDisk](https://sberdisk.ru): a client library, a command-line tool, and — in progress — an MCP server, an rclone backend and a tray app.
+**Unofficial** Go toolkit for [SberDisk](https://sberdisk.ru): a client library, a command-line tool and an MCP server for AI agents; an rclone backend and a tray app are planned.
 
 > **Not affiliated with SberBank or the operator of the SberDisk service.** This project uses the same undocumented web API as the official web app. The API can change at any time without notice. Use at your own risk.
 
@@ -21,7 +21,7 @@
 | --- | --- |
 | `pkg/sberdisk` — Go client library | ✅ list, stat, download, upload, mkdir, rename, trash, quota |
 | `cmd/sberdisk` — CLI | ✅ about, ls, get, put, mkdir, trash |
-| `cmd/sberdisk-mcp` — MCP server for AI agents | 🚧 next |
+| `cmd/sberdisk-mcp` — MCP server for AI agents | ✅ about, list, stat, read, upload, mkdir; trash and rename behind a flag — [guide](docs/mcp.md) |
 | rclone backend | 🗓 planned |
 | Tray app (macOS, Windows, Linux) | 🗓 planned |
 
@@ -53,6 +53,15 @@ sberdisk ls /
 sberdisk put ./notes.txt /backup/notes.txt
 sberdisk get /backup/notes.txt ./notes-copy.txt
 ```
+
+### MCP server for AI agents
+
+```sh
+go install github.com/sergio-zerg/sberdisk-bridge/cmd/sberdisk-mcp@latest
+claude mcp add sberdisk -- sberdisk-mcp -cookie-file ~/.config/sberdisk/cookie -root /AI
+```
+
+Setup for Claude Desktop, Cursor and others, tools and flags — [docs/mcp.md](docs/mcp.md).
 
 ### Library
 
@@ -86,7 +95,7 @@ make lint    # golangci-lint
 make build   # binaries in bin/
 ```
 
-API notes: [docs/api.md](docs/api.md).
+API notes: [docs/api.md](docs/api.md). MCP server: [docs/mcp.md](docs/mcp.md).
 
 ## License
 

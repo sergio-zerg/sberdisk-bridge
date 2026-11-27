@@ -11,7 +11,7 @@
 
 # sberdisk-bridge
 
-**Неофициальный** набор инструментов на Go для [СберДиска](https://sberdisk.ru): библиотека-клиент, консольная утилита, а в разработке — MCP-сервер, модуль для rclone и приложение в трее.
+**Неофициальный** набор инструментов на Go для [СберДиска](https://sberdisk.ru): библиотека-клиент, консольная утилита и MCP-сервер для ИИ-агентов; в планах — модуль для rclone и приложение в трее.
 
 > **Проект не связан со Сбербанком и оператором сервиса СберДиск.** Он использует тот же недокументированный веб-API, что и официальное веб-приложение. API может измениться в любой момент без предупреждения. Используйте на свой риск.
 
@@ -21,7 +21,7 @@
 | --- | --- |
 | `pkg/sberdisk` — библиотека-клиент на Go | ✅ список, информация о файле, скачивание, загрузка, папки, переименование, корзина, занятое место |
 | `cmd/sberdisk` — консольная утилита | ✅ about, ls, get, put, mkdir, trash |
-| `cmd/sberdisk-mcp` — MCP-сервер для ИИ-агентов | 🚧 следующий шаг |
+| `cmd/sberdisk-mcp` — MCP-сервер для ИИ-агентов | ✅ about, list, stat, read, upload, mkdir; trash и rename — по флагу — [инструкция](docs/mcp.ru.md) |
 | Модуль для rclone | 🗓 запланирован |
 | Приложение в трее (macOS, Windows, Linux) | 🗓 запланировано |
 
@@ -53,6 +53,15 @@ sberdisk ls /
 sberdisk put ./notes.txt /backup/notes.txt
 sberdisk get /backup/notes.txt ./notes-copy.txt
 ```
+
+### MCP-сервер для ИИ-агентов
+
+```sh
+go install github.com/sergio-zerg/sberdisk-bridge/cmd/sberdisk-mcp@latest
+claude mcp add sberdisk -- sberdisk-mcp -cookie-file ~/.config/sberdisk/cookie -root /AI
+```
+
+Подключение к Claude Desktop, Cursor и другим, инструменты и флаги — [docs/mcp.ru.md](docs/mcp.ru.md).
 
 ### Библиотека
 
@@ -86,7 +95,7 @@ make lint    # golangci-lint
 make build   # бинарники в bin/
 ```
 
-Заметки по API: [docs/api.ru.md](docs/api.ru.md).
+Заметки по API: [docs/api.ru.md](docs/api.ru.md). MCP-сервер: [docs/mcp.ru.md](docs/mcp.ru.md).
 
 ## Лицензия
 
