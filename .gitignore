@@ -18,3 +18,4 @@ cookie.txt
 .DS_Store
 /rclone/rclone-sberdisk
 /rclone/rclone-sberdisk.exe
+/desktop/dist/
