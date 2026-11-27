@@ -11,6 +11,11 @@ Observed from the official web app (files.sberdisk.ru), November 2026. Undocumen
 - Required headers: `Origin: https://files.sberdisk.ru` (without it — `422 InvalidHeaderOrigin`, checked before the session), `Language: ru` (without it — `422 InvalidLanguage`), `Platform: web`. The client also sends `Referer`.
 - A missing or anonymous session: `401 InvalidAuthorization`. The session cookie is `api_session` on `apigw.sberdisk.ru` (httpOnly).
 - Errors: JSON `{"codeId": ..., "code": "...", "message": "..."}`.
+- A missing folder: `422 ParentDirectoryNotFound` (not 404).
+- Names (checked 27.11.2026): `: * ? " < > | \ #` → `400 InvalidFiles.0.toPath`; spaces around a name are
+  trimmed. A folder named `．．` and a name of mixed punctuation got `403`, and then every request got `403`
+  for several minutes — a filter in front of the API, presumably.
+- A listing right after an upload or a rename can miss the change for a few seconds.
 
 ## Endpoints
 
@@ -21,16 +26,18 @@ Observed from the official web app (files.sberdisk.ru), November 2026. Undocumen
 | GET | `/search` | `cnt`, `searchRequest`, `page` | |
 | POST | `/files/create` | `{filePath, fileName, autoRename}` | creates a **folder**; `201`; duplicate → `409 TargetFileExists` |
 | POST | `/files/delete` | `{fileIds: [...]}` | moves to **trash** (`"... перемещен в корзину"`) |
-| POST | `/files/rename/{id}` | `{fileName, autoRename}` | |
+| POST | `/files/rename/{id}` | `{fileName, autoRename}` | a file keeps its extension: `a.partial` → `a.txt` gives `a.partial`, `d.txt` → `e` gives `e.txt`; a file without an extension and a folder take the new name whole |
 | POST | `/files/move`, `/files/copy` | `{files, autoRename}` | element format of `files` not verified yet |
 | POST | `/trash/files/delete`, `/trash/restore` | `{fileIds}` | permanent delete / restore |
 | POST | `/trash/delete` | — | empty the trash |
 | POST | `/archive/get-link` | `{ids}` | zip download link |
-| POST | `upload: /upload/session` | `{autoRename, category: "Autoload", createsFolders, filePath, fileType, size}` | `fileType` must be a MIME type (`"document"` → `400 InvalidFiles.0.mimeType`); returns `{sessionId, fileId, filePath, size}` |
+| POST | `upload: /upload/session` | `{autoRename, category: "Autoload", createsFolders, filePath, fileType, size}` | `fileType` must be a bare MIME type (`"document"` or `"text/plain; charset=utf-8"` → `400 InvalidFiles.0.mimeType`); returns `{sessionId, fileId, filePath, size}`, `fileId` is the file's id in listings; an existing file or a path whose upload was interrupted (kept for more than four minutes) → `409 UploadReserveError` |
 | POST | `upload: /upload/multisessions` | `{files: [...]}` | batch sessions |
 | POST | `upload: /upload/file/{sessionId}` | multipart: `file`, `path` (empty) | single request, no resume |
 | GET | `download: /download/file/{id}?purpose=download` | — | the item's `downloadUrl` |
 
 ## Item fields
+
+`uploadAt` looks like `Fri Nov 27 2026 03:43:11 GMT+0000`.
 
 `id`, `name`, `ext`, `mimeType`, `size` (human), `bytes`, `type`, `systemType`, `filePath` (parent folder), `isFolder`, `createdAt`, `uploadAt`, `lastChangeAt`, `downloadUrl`, `preview{...}`, `isPasswordProtected`.

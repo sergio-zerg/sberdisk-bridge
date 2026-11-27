@@ -421,6 +421,9 @@ func TestMkdirTrashRename(t *testing.T) {
 		t.Fatalf("rename: %+v", r)
 	}
 
+	// The service would keep ".txt": refuse rather than report a wrong name.
+	mustFail(t, call(t, cs, "rename", map[string]any{"path": "/a/new.txt", "new_name": "new.md"}, nil), "keeps a file's extension")
+
 	for _, bad := range []string{"", "..", "x/y", "x\\y", "a\x01b"} {
 		mustFail(t, call(t, cs, "rename", map[string]any{"path": "/a/new.txt", "new_name": bad}, nil), "invalid")
 	}

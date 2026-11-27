@@ -9,7 +9,8 @@
 > Unofficial. Not affiliated with SberBank or the SberDisk operator. The web API is undocumented and can change without notice.
 
 **Status:** passes rclone's own backend test suite (`fstests`) — plain and through `crypt` — against an
-in-memory fake of the service. A run against the live service is pending.
+in-memory fake of the service, and plain against the live service (27.11.2026: 71 passed, 0 failed) with the
+`FsEncoding` group skipped — see [Names](#names).
 
 ## Install
 
@@ -43,17 +44,32 @@ Encrypted storage — a `crypt` remote on top:
 |---|---|
 | List, read, upload, delete files; create and remove folders | ✅ |
 | Streams of unknown size (`rcat`, `mount`) | ✅ spooled to a temporary file first: the service needs the size up front |
-| Overwrite | ✅ the new version is uploaded under a temporary name, the old one goes to the trash, then the new one is renamed — a failed upload leaves the old file |
+| Upload | ✅ under a temporary name (`name.partial-<hex>.ext`), then renamed into place: an interrupted upload keeps its path reserved on the service for more than four minutes, so a retry under the same name would fail |
+| Overwrite | ✅ the new version is uploaded under a temporary name, the old one goes to the trash, then the new one is renamed — a failed upload leaves the old file. Names starting with a dot: the old version goes to the trash first, then the new one is uploaded |
 | Read from an offset (`mount`, resumed downloads) | ✅ bytes before the offset are skipped on the client — no Range requests |
-| Rename a file within its folder | ✅ server-side |
+| Rename a file within its folder | ✅ server-side, if the extension stays: the service keeps a file's extension on rename, so otherwise rclone copies and deletes |
 | Move between folders, server-side copy, folder moves | ➖ done by rclone as copy + delete |
 | Hashes | ❌ the service provides none; `check` compares sizes |
 | Modification times | ❌ the service keeps only the upload time; `sync` compares sizes |
 | `about` | ✅ total, used, trash, free |
 | Delete | moves to the SberDisk trash (kept there for 30 days) |
 
-The service's behavior is not guessed: where it has not been observed (uploading over an existing file,
-Range requests, moving between folders) the backend avoids it.
+The service's behavior is not guessed: where it has not been observed (Range requests, moving between
+folders) the backend avoids it. Uploading over an existing file is refused by the service (`409
+UploadReserveError`).
+
+## Names
+
+Checked live on 27.11.2026:
+
+- `: * ? " < > | \ #` are rejected (`400 InvalidFiles.0.toPath`) and spaces around a name are trimmed, so the
+  default encoding maps them to look-alike characters.
+- A folder named `．．` (fullwidth dots) and a name made of mixed punctuation got `403`, after which **every
+  request was refused for several minutes**. Names that read as `..` are refused on the client. Other such
+  names were not probed further, to keep the load gentle; the live test run skips `FsEncoding` for this
+  reason. If you have files with unusual punctuation, expect such a block.
+- A listing right after an upload or a rename can miss the change for a few seconds; the backend does not
+  re-read the object after a change.
 
 ## Options
 
@@ -61,7 +77,7 @@ Range requests, moving between folders) the backend avoids it.
 |---|---|---|
 | `cookie` | — | session cookie, required |
 | `requests_per_second` | 4 | request rate limit; the service may limit or block accounts that load it |
-| `encoding` | Base, Ctl, Del, InvalidUtf8 | rclone name encoding |
+| `encoding` | Base, Ctl, Del, InvalidUtf8, Win, BackSlash, Hash, LeftSpace, RightSpace | rclone name encoding, see [Names](#names) |
 
 ## Tests
 
@@ -71,4 +87,4 @@ go test -race ./...                      # fstests on the fake: plain and crypt,
 ```
 
 With `RCLONE_TEST_REAL=1` and a configured `TestSberDisk:` remote the same suite runs against the live service
-(it creates and deletes files under `rclone-test-*` folders).
+(it creates and deletes files under `rclone-test-*` folders) and skips `FsEncoding`, see [Names](#names).

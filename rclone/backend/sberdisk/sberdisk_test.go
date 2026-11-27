@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"flag"
 	"io"
 	"os"
 	"strings"
@@ -25,7 +26,29 @@ var srv *fakedisk.Server
 
 // TestMain points the TestSberDisk remote at an in-memory fake of the service
 // unless a real remote is configured with RCLONE_TEST_REAL=1.
+// skipDotDot skips the fstests case for a file named "..": the client
+// refuses names that read as ".." (see sberdisk.CleanPath), because live the
+// service answered such a name with HTTP 403 and then blocked every request
+// for minutes. An explicit -test.skip wins.
+const skipDotDot = "^TestIntegration$/^FsMkdir$/^FsEncoding$/^dot_dot$"
+
+// skipEncodingReal skips all of FsEncoding against the real service: its
+// punctuation case also got HTTP 403 and a block of every request for minutes
+// (27.11.2026), so probing name rules further would break the gentle-load rule.
+const skipEncodingReal = "^TestIntegration$/^FsMkdir$/^FsEncoding$"
+
 func TestMain(m *testing.M) {
+	flag.Parse()
+
+	if f := flag.Lookup("test.skip"); f != nil && f.Value.String() == "" {
+		skip := skipDotDot
+		if os.Getenv("RCLONE_TEST_REAL") != "" {
+			skip = skipEncodingReal
+		}
+
+		_ = f.Value.Set(skip)
+	}
+
 	if os.Getenv("RCLONE_TEST_REAL") != "" {
 		os.Exit(m.Run())
 	}

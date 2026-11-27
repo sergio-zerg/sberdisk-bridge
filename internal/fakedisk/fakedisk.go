@@ -24,7 +24,10 @@ import (
 const Cookie = "session=test"
 
 // session is an open upload session.
-type session struct{ path, mimeType string }
+type session struct {
+	path, mimeType string
+	id             int64 // reserved file ID, as the live session answer gives it
+}
 
 // item mirrors the JSON item of the real API.
 type item struct {
@@ -49,6 +52,8 @@ type Server struct {
 	items    map[string]*item // key: absolute path
 	sessions map[string]session
 	srv      *httptest.Server
+
+	reserved map[string]bool // paths of upload sessions that got no data
 }
 
 // New starts a fake and stops it when the test ends.
@@ -63,7 +68,7 @@ func New(tb testing.TB) *Server {
 
 // Start starts a fake. The caller must call Close.
 func Start() *Server {
-	s := &Server{nextID: 1000, items: map[string]*item{}, sessions: map[string]session{}}
+	s := &Server{nextID: 1000, items: map[string]*item{}, sessions: map[string]session{}, reserved: map[string]bool{}}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /files", s.handleList)
@@ -199,7 +204,7 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 	parent := r.URL.Query().Get("parent")
 	if parent != "/" {
 		if it, ok := s.items[parent]; !ok || !it.IsFolder {
-			writeJSON(w, http.StatusNotFound, map[string]any{"code": "ParentDirectoryNotFound"})
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"code": "ParentDirectoryNotFound"})
 
 			return
 		}
@@ -252,7 +257,7 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 
 	if req.FilePath != "/" {
 		if it, ok := s.items[req.FilePath]; !ok || !it.IsFolder {
-			writeJSON(w, http.StatusNotFound, map[string]any{"code": "ParentDirectoryNotFound"})
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"code": "ParentDirectoryNotFound"})
 
 			return
 		}
@@ -316,7 +321,13 @@ func (s *Server) handleRename(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
-		np := path.Join(it.Dir, req.FileName)
+		// Live (27.11.2026) a file keeps its extension on rename.
+		name := req.FileName
+		if ext := path.Ext(it.Name); !it.IsFolder && ext != "" {
+			name = strings.TrimSuffix(name, path.Ext(name)) + ext
+		}
+
+		np := path.Join(it.Dir, name)
 		if _, ok := s.items[np]; ok {
 			writeJSON(w, http.StatusConflict, map[string]any{"code": "TargetFileExists"})
 
@@ -328,7 +339,7 @@ func (s *Server) handleRename(w http.ResponseWriter, r *http.Request) {
 			switch {
 			case q == p:
 				delete(s.items, q)
-				sub.Name = req.FileName
+				sub.Name = name
 				s.items[np] = sub
 			case strings.HasPrefix(q, p+"/"):
 				delete(s.items, q)
@@ -346,6 +357,20 @@ func (s *Server) handleRename(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusNotFound, map[string]any{"code": "FileNotFound"})
 }
 
+// trimNames trims spaces around every name in p, as the real service does
+// when it creates folders and files on upload.
+func trimNames(p string) string {
+	segs := strings.Split(p, "/")
+	for i, seg := range segs {
+		segs[i] = strings.Trim(seg, " ")
+	}
+
+	return strings.Join(segs, "/")
+}
+
+// forbiddenNameChars are rejected in upload paths by the real service.
+const forbiddenNameChars = `:*?"<>|\\#`
+
 func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		FilePath string `json:"filePath"`
@@ -356,8 +381,15 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !strings.Contains(req.FileType, "/") {
+	if !strings.Contains(req.FileType, "/") || strings.Contains(req.FileType, ";") {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"code": "InvalidFiles.0.mimeType"})
+
+		return
+	}
+
+	// Like the real service (checked live 27.11.2026).
+	if strings.ContainsAny(req.FilePath, forbiddenNameChars) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"code": "InvalidFiles.0.toPath"})
 
 		return
 	}
@@ -365,17 +397,31 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// Not observed on the real service: refuse rather than guess.
-	if _, ok := s.items[req.FilePath]; ok {
-		writeJSON(w, http.StatusConflict, map[string]any{"code": "TargetFileExists"})
+	// Like the real service, which trims spaces around every name.
+	req.FilePath = trimNames(req.FilePath)
+
+	// Live (27.11.2026) an interrupted upload keeps its path reserved for
+	// more than four minutes; the fake keeps it for good.
+	if s.reserved[req.FilePath] {
+		writeJSON(w, http.StatusConflict, map[string]any{"code": "UploadReserveError"})
 
 		return
 	}
 
+	// Live (27.11.2026) an upload over an existing file is refused.
+	if _, ok := s.items[req.FilePath]; ok {
+		writeJSON(w, http.StatusConflict, map[string]any{"code": "UploadReserveError"})
+
+		return
+	}
+
+	// Live (27.11.2026) fileId in the session answer is the ID the file then
+	// has in listings.
+	s.nextID++
 	sid := "sess-" + strconv.Itoa(len(s.sessions)+1)
-	s.sessions[sid] = session{path: req.FilePath, mimeType: req.FileType}
+	s.sessions[sid] = session{path: req.FilePath, mimeType: req.FileType, id: s.nextID}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"sessionId": sid, "fileId": "777", "filePath": req.FilePath, "size": req.Size,
+		"sessionId": sid, "fileId": strconv.FormatInt(s.nextID, 10), "filePath": req.FilePath, "size": req.Size,
 	})
 }
 
@@ -409,13 +455,19 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if err != nil {
+			s.reserve(target)
 			writeJSON(w, http.StatusBadRequest, map[string]any{"code": "BadMultipart"})
 
 			return
 		}
 
 		if part.FormName() == "file" {
-			data, _ = io.ReadAll(part)
+			if data, err = io.ReadAll(part); err != nil {
+				s.reserve(target)
+				writeJSON(w, http.StatusBadRequest, map[string]any{"code": "BadMultipart"})
+
+				return
+			}
 		}
 	}
 
@@ -424,8 +476,19 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 
 	// The real service creates missing parents when createsFolders is true.
 	s.addParents(path.Dir(target))
-	s.add(target, false, data).MimeType = sess.mimeType
+	it := s.add(target, false, data)
+	it.MimeType = sess.mimeType
+	it.ID = sess.id
+	it.DownloadURL = s.srv.URL + "/download/file/" + strconv.FormatInt(it.ID, 10) + "?purpose=download"
 	writeJSON(w, http.StatusOK, map[string]any{"message": "Файлы загружены на Диск"})
+}
+
+// reserve keeps p reserved after an interrupted upload.
+func (s *Server) reserve(p string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.reserved[p] = true
 }
 
 func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {

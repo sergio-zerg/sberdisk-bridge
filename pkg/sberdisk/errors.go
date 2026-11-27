@@ -46,7 +46,8 @@ func (e *APIError) Is(target error) bool {
 	case errors.Is(target, ErrUnauthorized):
 		return e.StatusCode == http.StatusUnauthorized || e.StatusCode == http.StatusForbidden
 	case errors.Is(target, ErrNotFound):
-		return e.StatusCode == http.StatusNotFound
+		// A missing folder is 422 ParentDirectoryNotFound on the live API.
+		return e.StatusCode == http.StatusNotFound || e.Code == "ParentDirectoryNotFound"
 	case errors.Is(target, ErrExists):
 		return e.StatusCode == http.StatusConflict || e.Code == "TargetFileExists"
 	default:
