@@ -20,7 +20,7 @@ Status: ✅ done · 🚧 in progress · 🗓 planned · ❌ not planned
 
 ## Later
 
-- 🚧 **Tray app** `desktop/` — v0.3 done: status, sign-in in the app window (macOS), session in the system secret store, sign-out, one-way copy of a folder, the disk as a folder (NFS mount, no macFUSE), own icons. Next: sign-in on Windows and Linux, encryption toggle, notifications; builds for macOS (Apple Silicon, Intel), Windows (x64, ARM) and Linux (x64, ARM)
+- 🚧 **Tray app** `desktop/` — v0.3 done: status, sign-in in the app window (macOS), session in the system secret store, sign-out, one-way copy of a folder, the disk as a folder (NFS mount, no macFUSE), own icons; v0.4: unsigned macOS app (universal), start at login, log file. Next: sign-in on Windows and Linux, encryption toggle, notifications; builds for macOS (Apple Silicon, Intel), Windows (x64, ARM) and Linux (x64, ARM)
 - 🗓 Signed and notarized macOS builds
 
 ## Not planned

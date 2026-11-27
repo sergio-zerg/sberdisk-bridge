@@ -3,9 +3,10 @@
 // window and copies a chosen folder to SberDisk. The session cookie is kept in
 // the system secret store.
 //
-// v0.3: status, sign-in (macOS), sign-out, one-way copy of one folder, the
-// disk as a folder (~/SberDisk, with macFUSE and the cmount build tag), own
-// icons for light and dark menu bars. Two-way sync and encryption are not done.
+// v0.4: status, sign-in (macOS), sign-out, one-way copy of one folder, the
+// disk as a folder (~/SberDisk, NFS mount), own icons, start at login, an
+// unsigned macOS app bundle (scripts/bundle-macos.sh). Two-way sync and
+// encryption are not done.
 package main
 
 import (
@@ -22,6 +23,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
+	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/autostart"
 	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/config"
 	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/copier"
 	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/drive"
@@ -55,6 +57,7 @@ type tray struct {
 	line, signIn, signOut                  *application.MenuItem
 	folderLine, copyLine, copyNow, autoBox *application.MenuItem
 	driveLine, mountItem, openDrive        *application.MenuItem
+	loginBox                               *application.MenuItem
 
 	cfgPath string
 
@@ -69,6 +72,8 @@ type tray struct {
 }
 
 func main() {
+	setupLog()
+
 	app := application.New(application.Options{
 		Name:        "SberDisk bridge",
 		Description: "Unofficial SberDisk tray app",
@@ -129,6 +134,8 @@ func (t *tray) build() {
 	})
 
 	m.AddSeparator()
+	t.loginBox = m.AddCheckbox("Запускать при входе в систему", autostart.Enabled(homeDir())).
+		OnClick(func(c *application.Context) { t.setAutostart(c.ClickedMenuItem().Checked()) })
 	m.Add("Неофициальное приложение, не связано со СберДиском").SetEnabled(false)
 	m.Add("Закрыть").OnClick(func(*application.Context) { go t.quit() })
 
@@ -229,22 +236,8 @@ func (t *tray) refresh() {
 		t.copyNow.SetEnabled(cfg.CopyFrom != "" && s.Kind == status.SignedIn && !copying)
 		t.autoBox.SetChecked(cfg.AutoCopy)
 
-		switch {
-		case !drive.Supported:
-			t.driveLine.SetLabel("Диск как папка: в этой сборке нет")
-		case mounting:
-			t.driveLine.SetLabel("Диск как папка: подключение…")
-		case mounted:
-			t.driveLine.SetLabel("Диск как папка: " + mountDir())
-		default:
-			t.driveLine.SetLabel("Диск как папка: не подключён")
-		}
-
-		if mounted {
-			t.mountItem.SetLabel("Отключить диск")
-		} else {
-			t.mountItem.SetLabel("Подключить диск как папку")
-		}
+		t.driveLine.SetLabel(driveLine(mounted, mounting))
+		t.mountItem.SetLabel(map[bool]string{true: "Отключить диск", false: "Подключить диск как папку"}[mounted])
 
 		setTrayIcon(t.icon, mounted)
 		t.mountItem.SetEnabled(drive.Supported && !mounting && (mounted || s.Kind == status.SignedIn))
@@ -440,12 +433,7 @@ func (t *tray) doSignOut() {
 
 // mountDir is where the disk is mounted: ~/SberDisk.
 func mountDir() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "SberDisk"
-	}
-
-	return filepath.Join(home, "SberDisk")
+	return filepath.Join(homeDir(), "SberDisk")
 }
 
 // toggleMount mounts the disk as a folder, or unmounts it.
@@ -555,4 +543,55 @@ func (t *tray) quit() {
 	}
 
 	t.app.Quit()
+}
+
+func homeDir() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+
+	return home
+}
+
+// setAutostart turns starting at login on or off for this executable.
+func (t *tray) setAutostart(on bool) {
+	var err error
+
+	if on {
+		var exe string
+
+		if exe, err = os.Executable(); err == nil {
+			if resolved, e := filepath.EvalSymlinks(exe); e == nil {
+				exe = resolved
+			}
+
+			err = autostart.Enable(homeDir(), exe)
+		}
+	} else {
+		err = autostart.Disable(homeDir())
+	}
+
+	if err != nil {
+		t.showCopy(err.Error())
+	}
+
+	application.InvokeAsync(func() {
+		t.loginBox.SetChecked(autostart.Enabled(homeDir()))
+		t.menu.Update()
+	})
+}
+
+// driveLine is the menu line about the disk as a folder.
+func driveLine(mounted, mounting bool) string {
+	switch {
+	case !drive.Supported:
+		return "Диск как папка: в этой сборке нет"
+	case mounting:
+		return "Диск как папка: подключение…"
+	case mounted:
+		return "Диск как папка: " + mountDir()
+	default:
+		return "Диск как папка: не подключён"
+	}
 }
