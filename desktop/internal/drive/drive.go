@@ -7,9 +7,12 @@
 package drive
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
+	"runtime"
 	"time"
 
 	"github.com/rclone/rclone/cmd/mountlib"
@@ -41,6 +44,8 @@ func Mount(f fs.Fs, dir string) (*Drive, error) {
 	if mountFn == nil {
 		return nil, ErrUnsupported
 	}
+
+	clearStale(dir)
 
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("диск как папка: %w", err)
@@ -128,3 +133,17 @@ func (d *Drive) ForceUnmount() error {
 
 // uploadWait bounds how long Unmount waits for uploads.
 var uploadWait = 2 * time.Minute
+
+// clearStale removes a dead mount left at dir by an app that was killed: on
+// macOS such a folder cannot be read, and a new mount over it would fail.
+func clearStale(dir string) {
+	if _, err := os.ReadDir(dir); err == nil || errors.Is(err, os.ErrNotExist) || runtime.GOOS != "darwin" {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	out, err := exec.CommandContext(ctx, "diskutil", "umount", "force", dir).CombinedOutput() //nolint:gosec // fixed program, our own mount folder
+	fs.Logf(nil, "stale mount at %s: diskutil umount force: %v %s", dir, err, out)
+}

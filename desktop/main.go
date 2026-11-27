@@ -15,9 +15,11 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -97,6 +99,15 @@ func main() {
 	go t.loop()
 	go t.autoCopyLoop()
 
+	// SIGTERM or Ctrl-C: unmount (waiting for uploads) before exiting.
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGTERM, os.Interrupt)
+
+	go func() {
+		<-sig
+		t.quit()
+	}()
+
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
@@ -111,7 +122,7 @@ func (t *tray) build() {
 	t.line = m.Add(status.State{}.Line()).SetEnabled(false)
 	m.AddSeparator()
 	t.signIn = m.Add("Войти…").OnClick(func(*application.Context) { t.openLogin() })
-	m.Add("Проверить сейчас").OnClick(func(*application.Context) { t.requestCheck() })
+	m.Add("Обновить").OnClick(func(*application.Context) { t.requestCheck() })
 	m.Add("Открыть СберДиск в браузере").OnClick(func(*application.Context) {
 		if err := t.app.Browser.OpenURL(webURL); err != nil {
 			log.Printf("open browser: %v", err)
