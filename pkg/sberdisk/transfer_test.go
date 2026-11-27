@@ -20,6 +20,8 @@ func TestClient_Upload_Open(t *testing.T) {
 		{name: "text", path: "/rclone-test/hello.txt", data: []byte("hello from test"), mime: "text/plain"},
 		{name: "empty file", path: "/empty.bin", data: []byte{}, mime: "application/octet-stream"},
 		{name: "default mime", path: "/deep/nested/blob", data: bytes.Repeat([]byte("ab"), 50_000)},
+		// mime.TypeByExtension(".txt") returns parameters; the live service rejects them.
+		{name: "mime with charset", path: "/notes.txt", data: []byte("x"), mime: "text/plain; charset=utf-8"},
 	}
 
 	for _, tt := range tests {

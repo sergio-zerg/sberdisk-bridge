@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"path"
@@ -66,7 +67,11 @@ func (c *Client) Upload(ctx context.Context, p string, r io.Reader, size int64, 
 		return UploadResult{}, err
 	}
 
-	if mimeType == "" {
+	// The service accepts a bare MIME type only: "text/plain; charset=utf-8"
+	// gets 400 InvalidFiles.0.mimeType.
+	if base, _, err := mime.ParseMediaType(mimeType); err == nil {
+		mimeType = base
+	} else {
 		mimeType = "application/octet-stream"
 	}
 
@@ -87,6 +92,9 @@ func (c *Client) Upload(ctx context.Context, p string, r io.Reader, size int64, 
 		"size":           size,
 	}
 
+	// Live (27.11.2026) 409 UploadReserveError comes both for an existing
+	// file and for a path whose upload was interrupted: the path stays
+	// reserved for more than four minutes.
 	if err := c.doJSON(ctx, http.MethodPost, c.uploadURL+"/upload/session", body, &sess); err != nil {
 		return UploadResult{}, fmt.Errorf("upload %s: open session: %w", p, err)
 	}

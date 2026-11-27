@@ -452,6 +452,11 @@ func (s *server) rename(ctx context.Context, _ *mcp.CallToolRequest, in RenameIn
 		return nil, RenameOut{}, explain(err)
 	}
 
+	if got := sberdisk.RenamedName(it.Name, in.NewName, it.IsFolder); got != in.NewName {
+		return nil, RenameOut{}, fmt.Errorf("%w: SberDisk keeps a file's extension on rename, %q would become %q",
+			errBadInput, in.NewName, got)
+	}
+
 	if err := s.d.Rename(ctx, it.ID, in.NewName); err != nil {
 		return nil, RenameOut{}, explain(err)
 	}

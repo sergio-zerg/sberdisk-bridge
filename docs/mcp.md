@@ -32,7 +32,7 @@ When the session expires, tools return an error asking to refresh the cookie.
 | `upload` | create a new file from text or base64 content; never overwrites | unless `-read-only` |
 | `mkdir` | create a folder | unless `-read-only` |
 | `trash` | move an item to the trash (restorable in the web app) | only with `-allow-destructive` |
-| `rename` | rename an item in place | only with `-allow-destructive` |
+| `rename` | rename an item in place; SberDisk keeps a file's extension, so a new name with another extension is refused | only with `-allow-destructive` |
 
 Paths are slash-separated. Relative paths resolve against `-root`; nothing outside `-root` is reachable, and the root itself cannot be trashed or renamed. Read tools carry the MCP `readOnlyHint`, trash and rename carry `destructiveHint`.
 

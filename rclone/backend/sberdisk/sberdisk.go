@@ -83,7 +83,12 @@ No password is ever used.`,
 			Help:     config.ConfigEncodingHelp,
 			Advanced: true,
 			// The client rejects control characters and the API speaks JSON.
-			Default: encoder.Base | encoder.EncodeCtl | encoder.EncodeDel | encoder.EncodeInvalidUtf8,
+			// Checked live 27.11.2026: the service rejects : * ? " < > | \
+			// and # in names with 400 InvalidFiles.0.toPath and trims
+			// spaces around names.
+			Default: encoder.Base | encoder.EncodeCtl | encoder.EncodeDel | encoder.EncodeInvalidUtf8 |
+				encoder.EncodeWin | encoder.EncodeBackSlash | encoder.EncodeHash |
+				encoder.EncodeLeftSpace | encoder.EncodeRightSpace,
 		}},
 	})
 }
@@ -204,11 +209,12 @@ func (f *Fs) newObject(remote string, it sberdisk.Item) *Object {
 	return &Object{fs: f, remote: remote, item: it, modTime: parseTime(it)}
 }
 
-// parseTime reads the upload time; its format is not documented, so a few
-// common layouts are tried and the current time is used otherwise.
+// parseTime reads the upload time; the format is undocumented, so the one
+// seen on the live API and a few common layouts are tried, else now.
 func parseTime(it sberdisk.Item) time.Time {
 	for _, s := range []string{it.UploadedAt, it.CreatedAt} {
-		for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05", "2006-01-02T15:04:05"} {
+		// The live API sends "Fri Nov 27 2026 03:43:11 GMT+0000".
+		for _, layout := range []string{"Mon Jan 02 2006 15:04:05 GMT-0700", time.RFC3339Nano, "2006-01-02 15:04:05"} {
 			if t, err := time.Parse(layout, s); err == nil {
 				return t
 			}
@@ -244,10 +250,44 @@ func (f *Fs) Put(ctx context.Context, in io.Reader, src fs.ObjectInfo, options .
 	case err == nil:
 		return existing, existing.Update(ctx, in, src, options...)
 	case errors.Is(err, fs.ErrorObjectNotFound):
-		return f.upload(ctx, src.Remote(), f.abs(src.Remote()), in, src)
+		return f.putNew(ctx, src.Remote(), in, src)
 	default:
 		return nil, err
 	}
+}
+
+// putNew uploads a new object under a temporary name and renames it into
+// place. Live (27.11.2026) an interrupted upload keeps its path reserved for
+// more than four minutes (409 UploadReserveError), so a retry under the same
+// name would fail; a fresh temporary name does not. Names that start with a
+// dot are uploaded directly (see partialName).
+func (f *Fs) putNew(ctx context.Context, remote string, in io.Reader, src fs.ObjectInfo) (*Object, error) {
+	final := f.abs(remote)
+	base := path.Base(final)
+
+	tmpName, ok := partialName(base, randomSuffix())
+	if !ok {
+		return f.upload(ctx, remote, final, in, src)
+	}
+
+	tmp := path.Join(path.Dir(final), tmpName)
+
+	o, err := f.upload(ctx, remote, tmp, in, src)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := f.client.Rename(ctx, o.item.ID, base); err != nil {
+		if trashErr := f.client.Trash(ctx, o.item.ID); trashErr != nil {
+			return nil, fmt.Errorf("rename %s: %w (and moving it to the trash: %w)", tmp, err, trashErr)
+		}
+
+		return nil, fmt.Errorf("rename %s: %w", tmp, err)
+	}
+
+	o.item.Name = base
+
+	return o, nil
 }
 
 // PutStream uploads a stream of unknown size.
@@ -279,17 +319,59 @@ func (f *Fs) upload(ctx context.Context, remote, p string, in io.Reader, src fs.
 	// a type sent by the client is not verified.
 	mimeType := fs.MimeTypeFromName(remote)
 
-	if _, err := f.client.Upload(ctx, p, in, size, mimeType); err != nil {
+	res, err := f.client.Upload(ctx, p, in, size, mimeType)
+	if err != nil {
 		return nil, err
 	}
 
-	it, err := f.client.Stat(ctx, p)
+	// Live, a listing right after an upload has missed the new file for
+	// seconds, so the object is built from the upload answer when it has an
+	// ID. Modification times are not supported, so nothing else is needed.
+	if id, err := strconv.ParseInt(res.FileID, 10, 64); err == nil && res.Path != "" {
+		it := sberdisk.Item{
+			ID: id, Name: path.Base(res.Path), Dir: path.Dir(res.Path),
+			Size: size, MimeType: mimeType, UploadedAt: time.Now().UTC().Format(time.RFC3339Nano),
+		}
+
+		return f.newObject(remote, it), nil
+	}
+
+	it, err := f.statAfterUpload(ctx, p)
 	if err != nil {
 		return nil, fmt.Errorf("stat after upload: %w", err)
 	}
 
 	return f.newObject(remote, it), nil
 }
+
+// statAfterUpload stats a freshly uploaded file when the upload answer had no
+// usable ID. A listing right after an upload has missed the new file live, so
+// a miss is retried a few times with a growing pause.
+func (f *Fs) statAfterUpload(ctx context.Context, p string) (sberdisk.Item, error) {
+	pause := uploadStatPause
+
+	for attempt := 1; ; attempt++ {
+		it, err := f.client.Stat(ctx, p)
+		if err == nil || !errors.Is(err, sberdisk.ErrNotFound) || attempt == uploadStatAttempts {
+			return it, err
+		}
+
+		select {
+		case <-ctx.Done():
+			return sberdisk.Item{}, ctx.Err()
+		case <-time.After(pause):
+		}
+
+		pause *= 2
+	}
+}
+
+// uploadStatAttempts and uploadStatPause bound statAfterUpload: 4 attempts
+// wait 0.5+1+2 s at most.
+var (
+	uploadStatAttempts = 4
+	uploadStatPause    = 500 * time.Millisecond
+)
 
 func spool(in io.Reader) (*os.File, int64, error) {
 	tmp, err := os.CreateTemp("", "rclone-sberdisk-*")
@@ -386,7 +468,14 @@ func (f *Fs) Move(ctx context.Context, src fs.Object, remote string) (fs.Object,
 		return nil, fs.ErrorCantMove
 	}
 
-	if err := f.client.Rename(ctx, o.item.ID, path.Base(to)); err != nil {
+	// The service keeps a file's extension on rename: let rclone copy and
+	// delete when the extension changes.
+	name := path.Base(to)
+	if sberdisk.RenamedName(o.item.Name, name, false) != name {
+		return nil, fs.ErrorCantMove
+	}
+
+	if err := f.client.Rename(ctx, o.item.ID, name); err != nil {
 		if errors.Is(err, sberdisk.ErrExists) {
 			return nil, fs.ErrorCantMove // let rclone copy and delete instead
 		}
@@ -394,7 +483,12 @@ func (f *Fs) Move(ctx context.Context, src fs.Object, remote string) (fs.Object,
 		return nil, err
 	}
 
-	return f.NewObject(ctx, remote)
+	// A listing right after a change can lag live, so the object is built
+	// from what is known.
+	it := o.item
+	it.Name = name
+
+	return f.newObject(remote, it), nil
 }
 
 // account identifies the account behind a remote: moves only work within one.
@@ -486,7 +580,29 @@ func (o *Object) Open(ctx context.Context, options ...fs.OpenOption) (io.ReadClo
 func (o *Object) Update(ctx context.Context, in io.Reader, src fs.ObjectInfo, _ ...fs.OpenOption) error {
 	f := o.fs
 	final := f.abs(o.remote)
-	tmp := path.Join(path.Dir(final), "."+path.Base(final)+"."+randomSuffix()+".partial")
+	base := path.Base(final)
+
+	// The rename below keeps the temporary file's extension, and how the
+	// service treats names that start with a dot was not checked: for those,
+	// the old version goes to the trash first and the new one is uploaded in
+	// its place.
+	tmpName, ok := partialName(base, randomSuffix())
+	if !ok {
+		if err := f.client.Trash(ctx, o.item.ID); err != nil {
+			return fmt.Errorf("move old version to trash: %w", err)
+		}
+
+		uploaded, err := f.upload(ctx, o.remote, final, in, src)
+		if err != nil {
+			return err
+		}
+
+		*o = *uploaded
+
+		return nil
+	}
+
+	tmp := path.Join(path.Dir(final), tmpName)
 
 	uploaded, err := f.upload(ctx, o.remote, tmp, in, src)
 	if err != nil {
@@ -497,18 +613,34 @@ func (o *Object) Update(ctx context.Context, in io.Reader, src fs.ObjectInfo, _ 
 		return fmt.Errorf("move old version to trash: %w", err)
 	}
 
-	if err := f.client.Rename(ctx, uploaded.item.ID, path.Base(final)); err != nil {
+	if err := f.client.Rename(ctx, uploaded.item.ID, base); err != nil {
 		return fmt.Errorf("rename %s: %w", tmp, err)
 	}
 
-	it, err := f.client.Stat(ctx, final)
-	if err != nil {
-		return err
-	}
-
+	// A listing right after a change can lag live, so the object is built
+	// from what is known.
+	it := uploaded.item
+	it.Name = base
 	*o = *f.newObject(o.remote, it)
 
 	return nil
+}
+
+// partialName returns the temporary name putNew and Update upload to before
+// renaming it to base. It keeps base's extension, because a rename keeps the old one
+// ("x.partial-1a2b.txt" and "Makefile~partial-1a2b" renamed to "x.txt" and
+// "Makefile" were checked live). ok is false for names that start with a dot.
+func partialName(base, suffix string) (name string, ok bool) {
+	if strings.HasPrefix(base, ".") {
+		return "", false
+	}
+
+	ext := path.Ext(base)
+	if ext == "" {
+		return base + "~partial-" + suffix, true
+	}
+
+	return strings.TrimSuffix(base, ext) + ".partial-" + suffix + ext, true
 }
 
 func randomSuffix() string {

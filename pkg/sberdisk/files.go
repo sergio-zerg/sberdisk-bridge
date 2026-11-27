@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -52,7 +53,24 @@ func CleanPath(p string) (string, error) {
 		}
 	}
 
-	return path.Clean(p), nil
+	p = path.Clean(p)
+
+	if slices.ContainsFunc(strings.Split(p, "/"), looksLikeDotDot) {
+		return "", fmt.Errorf("%w: %q has a name that looks like \"..\"", ErrInvalidPath, p)
+	}
+
+	return p, nil
+}
+
+// dotLookalikes maps characters that look like a full stop to ".".
+var dotLookalikes = strings.NewReplacer("\uff0e", ".", "\u2024", ".", "\ufe52", ".")
+
+// looksLikeDotDot reports whether name reads as ".." once dot lookalikes
+// are replaced. Live (27.11.2026) creating a folder named "．．" (fullwidth
+// dots) got HTTP 403 and then every request got 403 for minutes, so such
+// names are refused before they reach the service.
+func looksLikeDotDot(name string) bool {
+	return name != ".." && dotLookalikes.Replace(name) == ".."
 }
 
 // List returns the items in the folder dir.
@@ -153,9 +171,25 @@ func (c *Client) Trash(ctx context.Context, ids ...int64) error {
 	return nil
 }
 
-// Rename renames the item with the given ID in place.
+// RenamedName returns the name an item gets when it is renamed from oldName
+// to newName. Checked live 27.11.2026: a file keeps its extension, so the
+// extension of newName is dropped and that of oldName kept ("a.partial" to
+// "a.txt" gives "a.partial", "d.txt" to "e" gives "e.txt"); a file without an
+// extension and a folder take newName whole. Names that start with a dot were
+// not checked.
+func RenamedName(oldName, newName string, isFolder bool) string {
+	ext := path.Ext(oldName)
+	if isFolder || ext == "" {
+		return newName
+	}
+
+	return strings.TrimSuffix(newName, path.Ext(newName)) + ext
+}
+
+// Rename renames the item with the given ID in place. A file keeps its
+// extension: see RenamedName.
 func (c *Client) Rename(ctx context.Context, id int64, newName string) error {
-	if newName == "" || strings.ContainsRune(newName, '/') {
+	if newName == "" || strings.ContainsRune(newName, '/') || looksLikeDotDot(newName) {
 		return fmt.Errorf("%w: bad name %q", ErrInvalidPath, newName)
 	}
 
