@@ -1,0 +1,18 @@
+# build output
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+coverage.html
+
+# secrets and local config — never commit session cookies
+.env
+.env.*
+*.cookie
+cookie.txt
+
+# editors and OS
+.idea/
+.vscode/
+.DS_Store

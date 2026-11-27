@@ -1,0 +1,80 @@
+# sberdisk-bridge
+
+**Unofficial** Go toolkit for [SberDisk](https://sberdisk.ru): a client library, a command-line tool, and — in progress — an MCP server, an rclone backend and a tray app.
+
+> **Not affiliated with SberBank or the operator of the SberDisk service.** This project uses the same undocumented web API as the official web app. The API can change at any time without notice. Use at your own risk.
+
+## Status
+
+| Part | Status |
+| --- | --- |
+| `pkg/sberdisk` — Go client library | ✅ list, stat, download, upload, mkdir, rename, trash, quota |
+| `cmd/sberdisk` — CLI | ✅ about, ls, get, put, mkdir, trash |
+| `cmd/sberdisk-mcp` — MCP server for AI agents | 🚧 next |
+| rclone backend | 🗓 planned |
+| Tray app (macOS, Windows, Linux) | 🗓 planned |
+
+## Architecture
+
+```
+                 ┌──────────────────────┐
+                 │  pkg/sberdisk (core) │  HTTP client, rate limit, errors
+                 └──────────┬───────────┘
+        ┌──────────────┬────┴─────────┬──────────────────┐
+   cmd/sberdisk   cmd/sberdisk-mcp   rclone backend     tray app
+      (CLI)        (AI agents)      (sync, crypt,      (status, mount,
+                                      mount)            settings)
+```
+
+## Quick start
+
+```sh
+go install github.com/sergio-zerg/sberdisk-bridge/cmd/sberdisk@latest
+
+# Copy the "Cookie" request header from a logged-in browser session:
+# DevTools → Network → any request to apigw.sberdisk.ru → Request Headers → Cookie
+export SBERDISK_COOKIE='...'
+
+sberdisk about
+sberdisk ls /
+sberdisk put ./notes.txt /backup/notes.txt
+sberdisk get /backup/notes.txt ./notes-copy.txt
+```
+
+### Library
+
+```go
+c, err := sberdisk.New(os.Getenv("SBERDISK_COOKIE"))
+if err != nil {
+	return err
+}
+
+items, err := c.List(ctx, "/photos")
+```
+
+## Principles
+
+- **Local only.** Your session cookie and files never leave your machine. There is no hosted service.
+- **No passwords.** Authentication is a browser session cookie you provide.
+- **Gentle on the service.** Requests are rate-limited (4 req/s by default); no bulk sharing features.
+- **Safe defaults.** Deletion moves items to the trash (kept for 30 days by the service).
+
+## Known limits
+
+- Uploads are sent in a single request; the service has no resumable upload, so an interrupted upload starts over.
+- Move and copy are not implemented yet (request format not verified).
+- Session lifetime is not documented; when the cookie expires you get `ErrUnauthorized`.
+
+## Development
+
+```sh
+make test    # tests with the race detector
+make lint    # golangci-lint
+make build   # binaries in bin/
+```
+
+API notes: [docs/api.md](docs/api.md).
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,186 @@
+// Package sberdisk is an unofficial Go client for the SberDisk (sberdisk.ru)
+// web API.
+//
+// The package talks to the same HTTP endpoints the official web application
+// uses. Authentication is a browser session cookie supplied by the user; the
+// package never asks for or stores a password. The API is undocumented and can
+// change without notice.
+//
+// This project is not affiliated with, endorsed by or supported by SberBank or
+// the operator of the SberDisk service.
+package sberdisk
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"time"
+
+	"golang.org/x/time/rate"
+)
+
+// Default service endpoints.
+const (
+	DefaultAPIURL    = "https://apigw.sberdisk.ru"
+	DefaultUploadURL = "https://upload.sberdisk.ru"
+)
+
+// Default politeness limits. The service terms allow the operator to limit or
+// block accounts that put load on the service, so the client is conservative.
+const (
+	DefaultRequestsPerSecond = 4
+	DefaultBurst             = 4
+	defaultTimeout           = 60 * time.Second
+	userAgent                = "sberdisk-bridge (unofficial; +https://github.com/sergio-zerg/sberdisk-bridge)"
+)
+
+// Client is a SberDisk API client. It is safe for concurrent use.
+type Client struct {
+	httpClient *http.Client
+	apiURL     string
+	uploadURL  string
+	cookie     string
+	limiter    *rate.Limiter
+}
+
+// Option configures a Client.
+type Option func(*Client)
+
+// WithHTTPClient sets the HTTP client used for all requests.
+func WithHTTPClient(hc *http.Client) Option {
+	return func(c *Client) { c.httpClient = hc }
+}
+
+// WithBaseURLs overrides the API and upload endpoints (used in tests).
+func WithBaseURLs(apiURL, uploadURL string) Option {
+	return func(c *Client) {
+		c.apiURL = apiURL
+		c.uploadURL = uploadURL
+	}
+}
+
+// WithRateLimit sets the request rate limit. A non-positive rps disables
+// limiting, which is only appropriate for tests.
+func WithRateLimit(rps float64, burst int) Option {
+	return func(c *Client) {
+		if rps <= 0 {
+			c.limiter = rate.NewLimiter(rate.Inf, 0)
+
+			return
+		}
+
+		c.limiter = rate.NewLimiter(rate.Limit(rps), burst)
+	}
+}
+
+// New returns a Client authenticated with the given session cookie header
+// value (the "Cookie" request header copied from a logged-in browser).
+func New(cookie string, opts ...Option) (*Client, error) {
+	if cookie == "" {
+		return nil, ErrNoCookie
+	}
+
+	c := &Client{
+		httpClient: &http.Client{Timeout: defaultTimeout},
+		apiURL:     DefaultAPIURL,
+		uploadURL:  DefaultUploadURL,
+		cookie:     cookie,
+		limiter:    rate.NewLimiter(DefaultRequestsPerSecond, DefaultBurst),
+	}
+	for _, opt := range opts {
+		opt(c)
+	}
+
+	return c, nil
+}
+
+// newRequest builds a request with the headers the service requires.
+func (c *Client) newRequest(ctx context.Context, method, url string, body io.Reader, contentType string) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, method, url, body)
+	if err != nil {
+		return nil, fmt.Errorf("build request: %w", err)
+	}
+
+	req.Header.Set("Cookie", c.cookie)
+	// The service rejects requests without these headers (422 InvalidLanguage).
+	req.Header.Set("Language", "ru")
+	req.Header.Set("Platform", "web")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", userAgent)
+
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+
+	return req, nil
+}
+
+// send waits for the rate limiter, performs the request and converts non-2xx
+// responses into *APIError. The caller must close the response body.
+func (c *Client) send(req *http.Request) (*http.Response, error) {
+	if err := c.limiter.Wait(req.Context()); err != nil {
+		return nil, fmt.Errorf("rate limit: %w", err)
+	}
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("%s %s: %w", req.Method, req.URL.Path, err)
+	}
+
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		defer func() { _ = resp.Body.Close() }() // error body is fully read; close error is not actionable
+
+		return nil, newAPIError(req, resp)
+	}
+
+	return resp, nil
+}
+
+// doJSON sends in (if not nil) as JSON and decodes the response into out (if
+// not nil).
+func (c *Client) doJSON(ctx context.Context, method, url string, in, out any) error {
+	var (
+		body  io.Reader
+		ctype string
+	)
+
+	if in != nil {
+		buf, err := json.Marshal(in)
+		if err != nil {
+			return fmt.Errorf("encode request: %w", err)
+		}
+
+		body = bytes.NewReader(buf)
+		ctype = "application/json"
+	}
+
+	req, err := c.newRequest(ctx, method, url, body, ctype)
+	if err != nil {
+		return err
+	}
+
+	resp, err := c.send(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }() // read-only body; close error is not actionable
+
+	if out == nil {
+		_, err = io.Copy(io.Discard, resp.Body)
+		if err != nil {
+			return fmt.Errorf("drain response: %w", err)
+		}
+
+		return nil
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil && !errors.Is(err, io.EOF) {
+		return fmt.Errorf("decode response: %w", err)
+	}
+
+	return nil
+}

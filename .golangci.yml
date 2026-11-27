@@ -1,0 +1,76 @@
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  default: none
+  enable:
+    # correctness
+    - govet
+    - staticcheck
+    - unused
+    - errcheck
+    - errorlint
+    - nilerr
+    - forcetypeassert
+    - copyloopvar
+    - durationcheck
+    - reassign
+    - ineffassign
+    # security and resources
+    - gosec
+    - bidichk
+    - bodyclose
+    - noctx
+    - containedctx
+    - fatcontext
+    # style
+    - gocritic
+    - revive
+    - misspell
+    - errname
+    - predeclared
+    - whitespace
+    - nolintlint
+    # complexity
+    - gocyclo
+    - nestif
+    # performance and modernization
+    - perfsprint
+    - unconvert
+    - usestdlibvars
+    - intrange
+    - modernize
+    # tests
+    - thelper
+    - usetesting
+  settings:
+    errcheck:
+      check-type-assertions: true
+    gocyclo:
+      min-complexity: 15
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    misspell:
+      locale: US
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+        - name: error-strings
+        - name: error-naming
+        - name: context-as-argument
+        - name: unused-parameter
+  exclusions:
+    rules:
+      # The test fake server ignores some errors on purpose.
+      - path: _test\.go
+        linters: [gosec, errcheck]
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
