@@ -285,6 +285,9 @@ func (t *tray) chooseFolder() {
 
 	t.saveConfig(cfg)
 	t.refresh()
+
+	// The owner expects the chosen folder to go up at once (28.11.2026).
+	t.runCopy()
 }
 
 func (t *tray) setAuto(on bool) {
@@ -483,15 +486,20 @@ func (t *tray) toggleMount() {
 	t.refresh()
 
 	if d != nil {
+		// Forget the drive first, so watchEject takes the unmount for ours.
+		t.mu.Lock()
+		t.disk = nil
+		t.mu.Unlock()
+
 		if err := d.Unmount(); err != nil {
-			t.showCopy(err.Error())
+			t.mu.Lock()
+			t.disk = d
+			t.mu.Unlock()
+			t.showMountError(err)
 
 			return
 		}
 
-		t.mu.Lock()
-		t.disk = nil
-		t.mu.Unlock()
 		log.Printf("disk unmounted from %s", d.Dir)
 
 		return
@@ -524,6 +532,8 @@ func (t *tray) toggleMount() {
 	t.mountErr = ""
 	t.mu.Unlock()
 	log.Printf("disk mounted at %s", d.Dir)
+
+	go t.watchEject(d)
 
 	t.openMounted()
 }
@@ -628,4 +638,29 @@ func (t *tray) showMountError(err error) {
 	t.mu.Lock()
 	t.mountErr = err.Error()
 	t.mu.Unlock()
+}
+
+// watchEject notices a mount ended outside the app (ejected in Finder) and
+// shows the disk as not mounted.
+func (t *tray) watchEject(d *drive.Drive) {
+	err := <-d.Done()
+
+	t.mu.Lock()
+	ours := t.disk == d
+	if ours {
+		t.disk = nil
+	}
+	t.mu.Unlock()
+
+	if !ours {
+		return // unmounted from the menu
+	}
+
+	log.Printf("disk at %s unmounted outside the app (%v)", d.Dir, err)
+
+	if err := d.ForceUnmount(); err != nil {
+		log.Printf("clean up after eject: %v", err)
+	}
+
+	t.refresh()
 }

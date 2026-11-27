@@ -78,6 +78,10 @@ func Mount(f fs.Fs, dir string) (*Drive, error) {
 	return &Drive{mnt: mnt, Dir: dir}, nil
 }
 
+// Done is closed or receives a value when the mount ends without Unmount:
+// ejected in Finder, or the server stopped.
+func (d *Drive) Done() <-chan error { return d.mnt.ErrChan }
+
 // Pending is the number of files written to the drive and not yet uploaded.
 func (d *Drive) Pending() int {
 	if d.mnt.VFS == nil {
