@@ -1,32 +1,37 @@
 # Icons of sberdisk-tray. Run from desktop/icons: uv run --with pillow gen.py
 #
-# Original icon for sberdisk-bridge: a cloud whose base is an arch (a bridge
-# to the cloud). Drawn at 8x and downsampled. Not SberBank's colors or logo.
+# Original icon: a folder with a cloud cut out of it (the disk as a folder),
+# chosen by the owner on 28.11.2026. Drawn at 8x and downsampled. Not
+# SberBank's logo or colors. "-off" icons are the same at 38 % opacity: the
+# disk is not mounted (macOS draws a translucent template icon grey).
 from PIL import Image, ImageDraw
 
+SS = 8
+OFF = 0.38
 
-def glyph(size, color, pad=0.02):
-    S = size * 8
+
+def cloud(d, x, y, w, fill):
+    def c(cx, cy, r):
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=fill)
+
+    c(x + w * 0.28, y + w * 0.40, w * 0.19)
+    c(x + w * 0.52, y + w * 0.28, w * 0.25)
+    c(x + w * 0.75, y + w * 0.42, w * 0.18)
+    d.rounded_rectangle([x, y + w * 0.36, x + w, y + w * 0.62], radius=w * 0.13, fill=fill)
+
+
+def glyph(size, color, alpha=1.0, pad=0.06):
+    S = size * SS
     im = Image.new("L", (S, S), 0)
     d = ImageDraw.Draw(im)
     p = S * pad
     w = S - 2 * p
-
-    def circ(cx, cy, r):
-        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=255)
-
-    # a wide cloud
-    top, bot = p + w * 0.50, p + w * 0.80
-    circ(p + w * 0.27, p + w * 0.55, w * 0.18)
-    circ(p + w * 0.50, p + w * 0.42, w * 0.25)
-    circ(p + w * 0.73, p + w * 0.54, w * 0.19)
-    d.rounded_rectangle([p, top, p + w, bot], radius=(bot - top) / 2, fill=255)
-    # an arch cut into its base: the bridge
-    ar = w * 0.15
-    cx = p + w * 0.50
-    d.ellipse([cx - ar, bot - ar * 0.95 - ar, cx + ar, bot - ar * 0.95 + ar], fill=0)
-    d.rectangle([cx - ar, bot - ar * 0.95, cx + ar, S], fill=0)
+    d.rounded_rectangle([p, p + w * 0.12, p + w * 0.45, p + w * 0.30], radius=w * 0.06, fill=255)  # tab
+    d.rounded_rectangle([p, p + w * 0.22, p + w, p + w * 0.88], radius=w * 0.10, fill=255)  # folder
+    cloud(d, p + w * 0.22, p + w * 0.36, w * 0.56, fill=0)  # cloud cut out
     mask = im.resize((size, size), Image.LANCZOS)
+    if alpha < 1:
+        mask = mask.point(lambda v: int(v * alpha))
     out = Image.new("RGBA", (size, size), color + (0,))
     out.putalpha(mask)
     return out
@@ -43,14 +48,18 @@ def app_icon(size, bg_top, bg_bot, fg):
     m = Image.new("L", (S, S), 0)
     ImageDraw.Draw(m).rounded_rectangle([S * 0.1, S * 0.1, S * 0.9, S * 0.9], radius=S * 0.18, fill=255)
     bg.paste(grad, (0, 0), m)
-    g = glyph(int(S * 0.64), fg, pad=0.02)
-    bg.alpha_composite(g, (int(S * 0.18), int(S * 0.20)))
+    g = glyph(int(S * 0.60), fg, pad=0.02)
+    bg.alpha_composite(g, (int(S * 0.20), int(S * 0.19)))
     return bg
 
 
 if __name__ == "__main__":
-    glyph(44, (0, 0, 0)).save("tray-template.png")  # macOS menu bar template: black + alpha
-    glyph(64, (32, 34, 40)).save("tray-light.png")  # light taskbars (Windows, Linux)
-    glyph(64, (240, 242, 246)).save("tray-dark.png")  # dark taskbars
+    black, ink, paper = (0, 0, 0), (32, 34, 40), (240, 242, 246)
+    glyph(44, black).save("tray-template.png")  # macOS menu bar, mounted
+    glyph(44, black, OFF).save("tray-template-off.png")  # not mounted
+    glyph(64, ink).save("tray-light.png")  # light taskbars (Windows, Linux)
+    glyph(64, ink, OFF).save("tray-light-off.png")
+    glyph(64, paper).save("tray-dark.png")  # dark taskbars
+    glyph(64, paper, OFF).save("tray-dark-off.png")
     app_icon(1024, (250, 251, 255), (226, 232, 250), (58, 76, 200)).save("app-light.png")
     app_icon(1024, (44, 48, 66), (20, 22, 32), (150, 170, 255)).save("app-dark.png")

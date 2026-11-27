@@ -99,11 +99,7 @@ func main() {
 
 func (t *tray) build() {
 	t.icon = t.app.SystemTray.New()
-	if runtime.GOOS == "darwin" {
-		t.icon.SetTemplateIcon(trayTemplateIcon)
-	} else {
-		t.icon.SetIcon(trayLightIcon).SetDarkModeIcon(trayDarkIcon)
-	}
+	setTrayIcon(t.icon, false)
 
 	m := t.app.NewMenu()
 	t.menu = m
@@ -250,6 +246,7 @@ func (t *tray) refresh() {
 			t.mountItem.SetLabel("Подключить диск как папку")
 		}
 
+		setTrayIcon(t.icon, mounted)
 		t.mountItem.SetEnabled(drive.Supported && !mounting && (mounted || s.Kind == status.SignedIn))
 		t.openDrive.SetEnabled(mounted)
 		t.menu.Update()
