@@ -11,7 +11,7 @@
 
 # sberdisk-bridge
 
-**Site:** [sergio-zerg.github.io/sberdisk-bridge](https://sergio-zerg.github.io/sberdisk-bridge/)
+**Site:** [sergio-zerg.github.io/sberdisk-bridge](https://sergio-zerg.github.io/sberdisk-bridge/) · **Mac app:** [download](https://github.com/sergio-zerg/sberdisk-bridge/releases/latest/download/SberDisk-Bridge-macos.zip) ([how to open it](docs/desktop.md#download-macos))
 
 **Unofficial** Go toolkit for [SberDisk](https://sberdisk.ru): a client library, a command-line tool, an MCP server for AI agents, an rclone backend and an early tray app.
 

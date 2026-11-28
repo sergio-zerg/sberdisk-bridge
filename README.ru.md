@@ -11,7 +11,7 @@
 
 # sberdisk-bridge
 
-**Сайт:** [sergio-zerg.github.io/sberdisk-bridge](https://sergio-zerg.github.io/sberdisk-bridge/index.ru.html)
+**Сайт:** [sergio-zerg.github.io/sberdisk-bridge](https://sergio-zerg.github.io/sberdisk-bridge/index.ru.html) · **Приложение для Mac:** [скачать](https://github.com/sergio-zerg/sberdisk-bridge/releases/latest/download/SberDisk-Bridge-macos.zip) ([как открыть](docs/desktop.ru.md#скачать-macos))
 
 **Неофициальный** набор инструментов на Go для [СберДиска](https://sberdisk.ru): библиотека-клиент, консольная утилита, MCP-сервер для ИИ-агентов, модуль для rclone и первая версия приложения в трее.
 

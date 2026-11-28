@@ -9,7 +9,8 @@ hero: true
     <h1>Ваш СберДиск — как обычная папка</h1>
     <p class="lead">Неофициальные инструменты с открытым кодом: приложение в строке меню macOS, модуль rclone с шифрованием, MCP-сервер для ИИ-агентов и библиотека на Go.</p>
     <div class="actions">
-      <a class="btn primary" href="#install">Как установить</a>
+      <a class="btn primary" href="https://github.com/sergio-zerg/sberdisk-bridge/releases/latest/download/SberDisk-Bridge-macos.zip">Скачать для macOS</a>
+      <a class="btn" href="#install">Как установить</a>
       <a class="btn" href="https://github.com/sergio-zerg/sberdisk-bridge">Код на GitHub</a>
     </div>
     <span class="badge">альфа · не связано со Сбербанком</span>
@@ -57,9 +58,9 @@ hero: true
 
 ## Как установить {#install}
 
-Готовых сборок пока нет — всё собирается из исходников за пару минут. Нужен [Go 1.26+](https://go.dev/dl/), а для приложения на macOS — Xcode Command Line Tools (`xcode-select --install`).
+**Приложение в строке меню (macOS):** [скачайте SberDisk-Bridge-macos.zip](https://github.com/sergio-zerg/sberdisk-bridge/releases/latest/download/SberDisk-Bridge-macos.zip) (Apple Silicon и Intel, macOS 12+), распакуйте и перенесите в «Программы». Приложение не подписано Apple: при первом запуске macOS его остановит — откройте **Системные настройки → Конфиденциальность и безопасность** и нажмите **«Всё равно открыть»**. Это нужно один раз.
 
-**Приложение в строке меню (macOS):**
+Или соберите сами — нужен [Go 1.26+](https://go.dev/dl/) и Xcode Command Line Tools (`xcode-select --install`):
 
 ```sh
 git clone https://github.com/sergio-zerg/sberdisk-bridge
@@ -75,7 +76,7 @@ open ~/Applications/"SberDisk Bridge.app"
   <li>Работайте с файлами как обычно. «Отключить СберДиск» подождёт, пока всё загрузится.</li>
 </ol>
 
-Приложение не подписано: собранное на вашем Маке запускается сразу.
+Собранное на вашем Маке запускается сразу.
 
 **MCP-сервер и утилита:**
 

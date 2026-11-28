@@ -30,6 +30,18 @@
 Настройки (был ли открыт диск) — в `tray.json` в папке настроек пользователя (macOS:
 `~/Library/Application Support/sberdisk-bridge/`), доступен только вам; секретов там нет.
 
+## Скачать (macOS)
+
+[SberDisk-Bridge-macos.zip](https://github.com/sergio-zerg/sberdisk-bridge/releases/latest/download/SberDisk-Bridge-macos.zip) — последний выпуск, для Apple Silicon и Intel, macOS 12 и новее; SHA-256 — рядом,
+на [странице выпусков](https://github.com/sergio-zerg/sberdisk-bridge/releases).
+
+1. Распакуйте архив и перенесите **SberDisk Bridge** в «Программы».
+2. Откройте. Приложение не подписано Apple, поэтому в первый раз macOS его остановит.
+3. Откройте **Системные настройки → Конфиденциальность и безопасность**, прокрутите вниз до сообщения о
+   SberDisk Bridge и нажмите **«Всё равно открыть»**, затем подтвердите. Это нужно один раз.
+
+Или в Терминале: `xattr -dr com.apple.quarantine "/Applications/SberDisk Bridge.app"`.
+
 ## Сборка
 
 ```sh
@@ -41,13 +53,12 @@ go build -o sberdisk-tray .   # на macOS нужны Xcode command line tools (
 
 ```sh
 cd desktop
-scripts/bundle-macos.sh 0.4.0          # → dist/SberDisk Bridge.app (Apple Silicon + Intel)
+scripts/bundle-macos.sh 0.5.1          # → dist/SberDisk Bridge.app (Apple Silicon + Intel) и dist/SberDisk-Bridge-macos.zip
 cp -R "dist/SberDisk Bridge.app" ~/Applications/
 ```
 
 Приложение **не подписано и не нотаризовано** (только локальная подпись). Собранное на вашем Маке запускается
-сразу; скачанную копию macOS при первом запуске остановит — в Finder щёлкните правой кнопкой и выберите
-«Открыть». Значка в Dock нет: приложение живёт в строке меню. Новая сборка может один раз спросить доступ к
+сразу; скачанную копию macOS при первом запуске остановит — см. [Скачать](#скачать-macos). Значка в Dock нет: приложение живёт в строке меню. Новая сборка может один раз спросить доступ к
 записи `sberdisk-bridge` в Связке ключей.
 
 Под Windows собирается без cgo (`GOOS=windows go build .`), но вход там ещё не сделан. Для Linux нужны пакеты
