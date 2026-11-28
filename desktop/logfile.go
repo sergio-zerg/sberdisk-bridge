@@ -44,5 +44,15 @@ func setupLog() {
 		return
 	}
 
-	log.SetOutput(io.MultiWriter(os.Stderr, f))
+	// Started from a terminal: keep stderr there and copy the log to the
+	// file. Started from Finder or at login: stderr goes nowhere, so send it
+	// to the file, rclone's messages included.
+	if fi, err := os.Stderr.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
+		log.SetOutput(io.MultiWriter(os.Stderr, f))
+
+		return
+	}
+
+	captureStderr(f)
+	log.SetOutput(os.Stderr)
 }

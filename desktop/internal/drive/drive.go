@@ -7,11 +7,17 @@
 package drive
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
 	"time"
 
+	_ "github.com/rclone/rclone/backend/local" // the VFS write cache is a local rclone fs: without it every write is refused
 	"github.com/rclone/rclone/cmd/mountlib"
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/rc"
@@ -42,8 +48,17 @@ func Mount(f fs.Fs, dir string) (*Drive, error) {
 		return nil, ErrUnsupported
 	}
 
+	clearStale(dir)
+
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("диск как папка: %w", err)
+	}
+
+	// Files put into the folder while the disk was not mounted are on this
+	// computer only, and a mount would hide them (seen 28.11.2026).
+	if names := localFiles(dir); len(names) > 0 {
+		return nil, fmt.Errorf("диск как папка: в %s лежат файлы только на этом компьютере (%s) — "+
+			"перенесите их оттуда, иначе подключение их скроет", dir, strings.Join(names, ", "))
 	}
 
 	mo := mountlib.Opt
@@ -64,6 +79,10 @@ func Mount(f fs.Fs, dir string) (*Drive, error) {
 	return &Drive{mnt: mnt, Dir: dir}, nil
 }
 
+// Done is closed or receives a value when the mount ends without Unmount:
+// ejected in Finder, or the server stopped.
+func (d *Drive) Done() <-chan error { return d.mnt.ErrChan }
+
 // Pending is the number of files written to the drive and not yet uploaded.
 func (d *Drive) Pending() int {
 	if d.mnt.VFS == nil {
@@ -76,6 +95,18 @@ func (d *Drive) Pending() int {
 	queued, _ := cache["uploadsQueued"].(int)
 
 	return inProgress + queued
+}
+
+// Failed is the number of files whose upload failed (the VFS retries them).
+func (d *Drive) Failed() int {
+	if d.mnt.VFS == nil {
+		return 0
+	}
+
+	cache, _ := d.mnt.VFS.Stats()["diskCache"].(rc.Params)
+	n, _ := cache["erroredFiles"].(int)
+
+	return n
 }
 
 // WaitUploads waits until files written to the drive are uploaded, or until
@@ -123,8 +154,55 @@ func (d *Drive) ForceUnmount() error {
 		return fmt.Errorf("отключить диск: %w", err)
 	}
 
+	removeEmpty(d.Dir)
+
 	return nil
 }
 
 // uploadWait bounds how long Unmount waits for uploads.
 var uploadWait = 2 * time.Minute
+
+// clearStale removes a dead mount left at dir by an app that was killed: on
+// macOS such a folder cannot be read, and a new mount over it would fail.
+func clearStale(dir string) {
+	if _, err := os.ReadDir(dir); err == nil || errors.Is(err, os.ErrNotExist) || runtime.GOOS != "darwin" {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	out, err := exec.CommandContext(ctx, "diskutil", "umount", "force", dir).CombinedOutput() //nolint:gosec // fixed program, our own mount folder
+	fs.Logf(nil, "stale mount at %s: diskutil umount force: %v %s", dir, err, out)
+}
+
+// localFiles lists what lies in dir on this computer, except Finder's
+// .DS_Store.
+func localFiles(dir string) []string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+
+	var names []string
+
+	for _, e := range entries {
+		if e.Name() != ".DS_Store" {
+			names = append(names, e.Name())
+		}
+	}
+
+	return names
+}
+
+// removeEmpty removes the mount folder after unmounting when nothing but
+// .DS_Store is in it, so nothing can be put there by mistake while the disk
+// is not mounted.
+func removeEmpty(dir string) {
+	if len(localFiles(dir)) > 0 {
+		return
+	}
+
+	_ = os.Remove(filepath.Join(dir, ".DS_Store"))
+	_ = os.Remove(dir)
+}

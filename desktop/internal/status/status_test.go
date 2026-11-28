@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/sergio-zerg/sberdisk-bridge/pkg/sberdisk"
 )
@@ -49,29 +48,7 @@ func TestFromCheck(t *testing.T) {
 		t.Fatalf("offline: %+v %q", s, s.Tooltip())
 	}
 
-	if s := (State{}); s.CanSignOut() || s.Line() != "СберДиск: вход не выполнен" {
+	if s := (State{}); s.CanSignOut() || s.Line() != "Вы не вошли в СберДиск" {
 		t.Fatalf("signed out: %+v %q", s, s.Line())
-	}
-}
-
-func TestCopyLine(t *testing.T) {
-	t.Parallel()
-
-	at := time.Date(2026, 11, 27, 21, 5, 0, 0, time.Local)
-
-	for _, tt := range []struct {
-		files, bytes int64
-		err          error
-		want         string
-	}{
-		{files: 0, bytes: 0, want: "Копирование 21:05: 0 файлов, 0 Б"},
-		{files: 1, bytes: 1536, want: "Копирование 21:05: 1 файл, 1,5 КБ"},
-		{files: 3, bytes: 3 << 20, want: "Копирование 21:05: 3 файла, 3,0 МБ"},
-		{files: 11, bytes: 100, want: "Копирование 21:05: 11 файлов, 100 Б"},
-		{files: 22, bytes: 100, err: errors.New("boom"), want: "Копирование 21:05: 22 файла, 100 Б — ошибка: boom"},
-	} {
-		if got := CopyLine(at, tt.files, tt.bytes, tt.err); got != tt.want {
-			t.Errorf("CopyLine(%d, %d, %v) = %q, want %q", tt.files, tt.bytes, tt.err, got, tt.want)
-		}
 	}
 }

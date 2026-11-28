@@ -1,6 +1,6 @@
 **English** | [Русский](desktop.ru.md)
 
-# Tray app (v0.4)
+# Tray app (v0.5)
 
 `desktop/` holds `sberdisk-tray`, an unofficial tray app built with [Wails v3](https://v3.wails.io) on the same
 core client. It is a separate Go module, like `rclone/`.
@@ -9,14 +9,16 @@ core client. It is a separate Go module, like `rclone/`.
 
 ## What it does
 
+The menu is kept small: **Войти в СберДиск…** (until signed in), **Открыть СберДиск** (mounts the disk if needed and opens it in Finder), **Отключить СберДиск**, a line about uploads ("Загружаю на СберДиск: 2 файла…" → "Все файлы на СберДиске ✓"), **Открыть сайт СберДиска**, **Обновить**, **Запускать при входе в систему**, **Выйти из аккаунта**, **Закрыть SberDisk Bridge**. A disk left open is opened again at the next start.
+
+
 | | |
 |---|---|
 | Status in the tray menu and tooltip: used and total space, or "signed out", "session expired", "offline" | ✅ |
 | Sign in inside the app's own window: you log in on the SberDisk site, the app takes the session from the window | ✅ macOS; ❌ Windows and Linux not written yet — the menu says so |
 | Session kept in the system secret store (Keychain on macOS), never in a file | ✅ |
 | Sign out: forgets the saved session and the window's SberDisk cookies | ✅ the session is not ended on the service |
-| Load | one quota request at start, then every 10 minutes or on "Check now" |
-| **Copy a folder to SberDisk** — choose a local folder; "Copy now" or every 30 minutes uploads new and changed files to `/sberdisk-tray/<folder name>` | ✅ one way: nothing is deleted on either side, local files are only read; a file of the same size counts as unchanged (the service keeps no hashes or modification times); one file at a time |
+| Load | one quota request at start, then every 10 minutes or on "Обновить" (refresh) |
 | **The disk as a folder** — "Подключить диск как папку" mounts the whole disk at `~/SberDisk` and opens it in Finder | ✅ macOS and Linux through rclone's NFS mount on localhost: no macFUSE or kernel extension needed. Written files go to a local cache and are uploaded a few seconds after they are closed; unmounting waits for them (up to 2 minutes), and anything left is uploaded at the next mount. Reads stream from the service; seeking in a large file re-reads it from the start (the service serves no ranges). Folder listings are cached for a minute |
 | Own icon — a folder with a cloud — for light and dark menu bars and taskbars; **grey while the disk is not mounted** | ✅ `desktop/icons/`, drawn by `gen.py` (`uv run --with pillow gen.py`); not SberBank's logo or colors |
 | Start at login — menu checkbox | ✅ macOS (a LaunchAgent in `~/Library/LaunchAgents`), Linux (`~/.config/autostart`); Windows not done yet |
@@ -25,7 +27,7 @@ core client. It is a separate Go module, like `rclone/`.
 
 The app never types or stores your password: you sign in on the SberDisk site yourself.
 
-Settings (the chosen folder, automatic copy) are in `tray.json` in the user config folder (macOS:
+Settings (whether the disk was open) are in `tray.json` in the user config folder (macOS:
 `~/Library/Application Support/sberdisk-bridge/`), readable only by you; no secrets go there.
 
 ## Build
@@ -57,7 +59,8 @@ cd desktop
 go test ./...
 ```
 
-The status texts, settings, the secret store wrapper (on an in-memory mock) and the copy (against the fake
-service: one way, skips unchanged files, encodes names the service rejects) are tested. With
-`SBERDISK_LIVE_COPY=1` and `SBERDISK_COOKIE`, `TestCopyLive` copies a small folder to `/rclone-test/tray-copy-*`
-on the live service.
+Tested without a window system: what the menu shows in every state (`internal/menu`: signed out, signed in,
+opening, open, uploading, upload failed, error, session expired), the status texts, settings, autostart files,
+the secret store wrapper (on an in-memory mock), the mount folder guard. With `SBERDISK_LIVE_MOUNT=1` and
+`SBERDISK_COOKIE`, `TestMountLive` mounts the live disk, writes a file under `/rclone-test/mount-*` and checks it
+is on the service.

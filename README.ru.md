@@ -23,7 +23,7 @@
 | `cmd/sberdisk` — консольная утилита | ✅ about, ls, get, put, mkdir, trash |
 | `cmd/sberdisk-mcp` — MCP-сервер для ИИ-агентов | ✅ about, list, stat, read, upload, mkdir; trash и rename — по флагу — [инструкция](docs/mcp.ru.md) |
 | `rclone/` — модуль rclone + `rclone-sberdisk` | ✅ проходит `fstests` rclone (напрямую и через `crypt`) на имитации и на живом сервисе — [инструкция](docs/rclone.ru.md) |
-| `desktop/` — приложение в трее `sberdisk-tray` | 🚧 v0.4: состояние, вход в окне приложения (macOS), копирование папки в одну сторону, диск как папка (`~/SberDisk`), приложение для macOS без подписи, запуск при входе — [инструкция](docs/desktop.ru.md) |
+| `desktop/` — приложение в трее `sberdisk-tray` | 🚧 v0.5: вход в окне приложения (macOS), диск как папка (`~/SberDisk`) с состоянием загрузок, приложение для macOS без подписи, запуск при входе — [инструкция](docs/desktop.ru.md) |
 
 Подробнее — [роадмап](ROADMAP.ru.md).
 

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/sergio-zerg/sberdisk-bridge/pkg/sberdisk"
 )
@@ -47,15 +46,15 @@ func FromCheck(q sberdisk.Quota, err error) State {
 func (s State) Line() string {
 	switch s.Kind {
 	case SignedOut:
-		return "СберДиск: вход не выполнен"
+		return "Вы не вошли в СберДиск"
 	case Checking:
-		return "СберДиск: проверка…"
+		return "СберДиск: проверяю…"
 	case SignedIn:
 		return "СберДиск: занято " + GB(s.Quota.Used) + " из " + GB(s.Quota.Total)
 	case Expired:
-		return "СберДиск: сессия истекла — войдите снова"
+		return "Вход в СберДиск истёк — войдите снова"
 	case Offline:
-		return "СберДиск: нет связи"
+		return "СберДиск: нет связи — проверьте интернет"
 	default:
 		return "СберДиск"
 	}
@@ -63,12 +62,12 @@ func (s State) Line() string {
 
 // Tooltip is the tray icon tooltip.
 func (s State) Tooltip() string {
-	t := "SberDisk bridge (неофициально)"
+	t := "SberDisk Bridge (неофициальное приложение)"
 	if s.Kind == Offline && s.Err != nil {
 		return t + " — " + s.Err.Error()
 	}
 
-	return t + " — " + strings.TrimPrefix(s.Line(), "СберДиск: ")
+	return t + " — " + s.Line()
 }
 
 // CanSignOut reports whether a saved session exists to sign out from.
@@ -101,47 +100,3 @@ func groupThousands(n int64) string {
 
 	return b.String()
 }
-
-// CopyLine is the menu line after a copy finished at at.
-func CopyLine(at time.Time, files, bytes int64, err error) string {
-	line := "Копирование " + at.Format("15:04") + ": " + Files(files) + ", " + Size(bytes)
-	if err != nil {
-		return line + " — ошибка: " + err.Error()
-	}
-
-	return line
-}
-
-// Files says how many files were uploaded, in Russian: "1 файл", "3 файла",
-// "5 файлов".
-func Files(n int64) string {
-	word := "файлов"
-
-	switch {
-	case n%100 >= 11 && n%100 <= 14:
-	case n%10 == 1:
-		word = "файл"
-	case n%10 >= 2 && n%10 <= 4:
-		word = "файла"
-	}
-
-	return strconv.FormatInt(n, 10) + " " + word
-}
-
-// Size formats a byte count: "0 Б", "512 Б", "1,5 КБ", "3,2 МБ", "1,3 ГБ".
-func Size(b int64) string {
-	const k = 1024
-
-	switch {
-	case b < k:
-		return strconv.FormatInt(b, 10) + " Б"
-	case b < k*k:
-		return decimal(float64(b)/k) + " КБ"
-	case b < k*k*k:
-		return decimal(float64(b)/(k*k)) + " МБ"
-	default:
-		return GB(b)
-	}
-}
-
-func decimal(v float64) string { return strings.Replace(fmt.Sprintf("%.1f", v), ".", ",", 1) }

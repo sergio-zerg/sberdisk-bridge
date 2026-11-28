@@ -1,12 +1,11 @@
-// Command sberdisk-tray is an unofficial SberDisk tray app: it shows whether
-// the session works and how much of the disk is used, signs in inside its own
-// window and copies a chosen folder to SberDisk. The session cookie is kept in
-// the system secret store.
+// Command sberdisk-tray is an unofficial SberDisk tray app. It signs in in its
+// own window, keeps the session in the system secret store and shows the
+// whole disk as the folder ~/SberDisk.
 //
-// v0.4: status, sign-in (macOS), sign-out, one-way copy of one folder, the
-// disk as a folder (~/SberDisk, NFS mount), own icons, start at login, an
-// unsigned macOS app bundle (scripts/bundle-macos.sh). Two-way sync and
-// encryption are not done.
+// The menu is kept small on purpose (owner, 28.11.2026: "всё просто и
+// интуитивно понятно"): sign in, open the disk, eject it, refresh, start at
+// login, sign out, quit. The disk opened once is opened again at the next
+// start.
 package main
 
 import (
@@ -15,9 +14,11 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -25,8 +26,8 @@ import (
 
 	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/autostart"
 	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/config"
-	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/copier"
 	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/drive"
+	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/menu"
 	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/rcfs"
 	"github.com/sergio-zerg/sberdisk-bridge/desktop/internal/status"
 	"github.com/sergio-zerg/sberdisk-bridge/internal/session"
@@ -40,8 +41,6 @@ const (
 
 	// checkEvery keeps the load gentle: one quota request per period.
 	checkEvery = 10 * time.Minute
-	// copyEvery is the period of the automatic copy.
-	copyEvery = 30 * time.Minute
 	// loginPoll is how often the login window's cookies are read (locally).
 	loginPoll = 3 * time.Second
 	// loginTimeout closes a sign-in nobody finished.
@@ -53,20 +52,19 @@ type tray struct {
 	icon  *application.SystemTray
 	store session.Store
 
-	menu                                   *application.Menu
-	line, signIn, signOut                  *application.MenuItem
-	folderLine, copyLine, copyNow, autoBox *application.MenuItem
-	driveLine, mountItem, openDrive        *application.MenuItem
-	loginBox                               *application.MenuItem
+	menu                       *application.Menu
+	line, errLine              *application.MenuItem
+	signIn, openDisk, eject    *application.MenuItem
+	signOut, loginBox, refresh *application.MenuItem
 
 	cfgPath string
 
 	mu       sync.Mutex
 	state    status.State
 	cfg      config.Config
-	copying  bool
 	disk     *drive.Drive // nil when not mounted
 	mounting bool
+	errText  string // last disk error, shown until the next success
 	login    *application.WebviewWindow
 	checkNow chan struct{}
 }
@@ -74,14 +72,18 @@ type tray struct {
 func main() {
 	setupLog()
 
-	app := application.New(application.Options{
-		Name:        "SberDisk bridge",
+	t := &tray{store: session.Keyring{}, checkNow: make(chan struct{}, 1)}
+
+	t.app = application.New(application.Options{
+		Name:        "SberDisk Bridge",
 		Description: "Unofficial SberDisk tray app",
 		Icon:        appIcon,
 		Mac:         application.MacOptions{ActivationPolicy: application.ActivationPolicyAccessory},
+		// Wails' own handler exits at once; ours ejects the disk first (a
+		// killed app left a dead mount that hung Finder, 28.11.2026).
+		DisableDefaultSignalHandler: true,
+		OnShutdown:                  t.ejectOnExit,
 	})
-
-	t := &tray{app: app, store: session.Keyring{}, checkNow: make(chan struct{}, 1)}
 
 	var err error
 	if t.cfgPath, err = config.Path(); err != nil {
@@ -95,9 +97,17 @@ func main() {
 	t.build()
 
 	go t.loop()
-	go t.autoCopyLoop()
 
-	if err := app.Run(); err != nil {
+	// SIGTERM or Ctrl-C: eject the disk (waiting for uploads) before exiting.
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGTERM, os.Interrupt)
+
+	go func() {
+		<-sig
+		t.quit()
+	}()
+
+	if err := t.app.Run(); err != nil {
 		log.Fatal(err)
 	}
 }
@@ -109,47 +119,51 @@ func (t *tray) build() {
 	m := t.app.NewMenu()
 	t.menu = m
 	t.line = m.Add(status.State{}.Line()).SetEnabled(false)
+	t.errLine = m.Add("").SetEnabled(false).SetHidden(true)
 	m.AddSeparator()
-	t.signIn = m.Add("Войти…").OnClick(func(*application.Context) { t.openLogin() })
-	m.Add("Проверить сейчас").OnClick(func(*application.Context) { t.requestCheck() })
-	m.Add("Открыть СберДиск в браузере").OnClick(func(*application.Context) {
+	t.signIn = m.Add(menu.SignIn).OnClick(func(*application.Context) { t.openLogin() })
+	t.openDisk = m.Add(menu.Open).OnClick(func(*application.Context) { go t.open() })
+	t.eject = m.Add(menu.Eject).OnClick(func(*application.Context) { go t.unmount(true) })
+	m.AddSeparator()
+	m.Add(menu.Website).OnClick(func(*application.Context) {
 		if err := t.app.Browser.OpenURL(webURL); err != nil {
 			log.Printf("open browser: %v", err)
 		}
 	})
-	t.signOut = m.Add("Выйти из аккаунта").OnClick(func(*application.Context) { t.doSignOut() })
-
-	m.AddSeparator()
-	t.driveLine = m.Add("").SetEnabled(false)
-	t.mountItem = m.Add("Подключить диск как папку").OnClick(func(*application.Context) { go t.toggleMount() })
-	t.openDrive = m.Add("Открыть папку СберДиска").OnClick(func(*application.Context) { t.openMounted() })
-
-	m.AddSeparator()
-	t.folderLine = m.Add("").SetEnabled(false)
-	t.copyLine = m.Add("Копирование: ещё не было").SetEnabled(false)
-	m.Add("Выбрать папку для копирования…").OnClick(func(*application.Context) { go t.chooseFolder() })
-	t.copyNow = m.Add("Копировать сейчас").OnClick(func(*application.Context) { go t.runCopy() })
-	t.autoBox = m.AddCheckbox("Копировать каждые 30 минут", t.cfg.AutoCopy).OnClick(func(c *application.Context) {
-		t.setAuto(c.ClickedMenuItem().Checked())
-	})
-
-	m.AddSeparator()
-	t.loginBox = m.AddCheckbox("Запускать при входе в систему", autostart.Enabled(homeDir())).
+	t.refresh = m.Add(menu.Refresh).OnClick(func(*application.Context) { t.requestCheck() })
+	t.loginBox = m.AddCheckbox(menu.Autostart, autostart.Enabled(homeDir())).
 		OnClick(func(c *application.Context) { t.setAutostart(c.ClickedMenuItem().Checked()) })
-	m.Add("Неофициальное приложение, не связано со СберДиском").SetEnabled(false)
-	m.Add("Закрыть").OnClick(func(*application.Context) { go t.quit() })
+	m.AddSeparator()
+	t.signOut = m.Add(menu.SignOut).OnClick(func(*application.Context) { go t.doSignOut() })
+	m.Add(menu.Quit).OnClick(func(*application.Context) { go t.quit() })
 
 	t.icon.SetMenu(m)
 	t.show(status.State{})
 }
 
 // loop checks the saved session at start, every checkEvery and on request.
+// After the first good check the disk is opened again if it was open last
+// time.
 func (t *tray) loop() {
 	tick := time.NewTicker(checkEvery)
 	defer tick.Stop()
 
+	first := true
+
 	for {
 		t.check()
+
+		t.mu.Lock()
+		reopen := first && t.cfg.Mounted && t.state.Kind == status.SignedIn && t.disk == nil
+		t.mu.Unlock()
+
+		if first {
+			first = false
+		}
+
+		if reopen {
+			go t.mount(false)
+		}
 
 		select {
 		case <-tick.C:
@@ -203,137 +217,226 @@ func (t *tray) show(s status.State) {
 	t.mu.Unlock()
 
 	log.Printf("state: %s", s.Line())
-	t.refresh()
+	t.redraw()
 }
 
-// showCopy sets the copy status line.
-func (t *tray) showCopy(line string) {
-	log.Printf("%s", line)
+// setError shows a disk error under the status line until the next success;
+// an empty text clears it.
+func (t *tray) setError(text string) {
+	if text != "" {
+		log.Printf("disk: %s", text)
+	}
 
-	application.InvokeAsync(func() { t.copyLine.SetLabel(line) })
-	t.refresh()
-}
-
-// refresh updates the menu from the current state and settings.
-func (t *tray) refresh() {
 	t.mu.Lock()
-	s, cfg, copying := t.state, t.cfg, t.copying
-	mounted, mounting := t.disk != nil, t.mounting
+	t.errText = text
+	t.mu.Unlock()
+	t.redraw()
+}
+
+// redraw updates the menu, the tooltip and the icon from the current state.
+func (t *tray) redraw() {
+	t.mu.Lock()
+	in := menu.Input{State: t.state, Mounted: t.disk != nil, Mounting: t.mounting, Err: t.errText}
+	if t.disk != nil {
+		in.Pending, in.Failed = t.disk.Pending(), t.disk.Failed()
+	}
 	t.mu.Unlock()
 
+	v := menu.Build(in)
+
 	application.InvokeAsync(func() {
-		t.line.SetLabel(s.Line())
-		t.signIn.SetEnabled(s.Kind != status.SignedIn && s.Kind != status.Checking)
-		t.signOut.SetEnabled(s.CanSignOut())
-		t.icon.SetTooltip(s.Tooltip())
-
-		if cfg.CopyFrom == "" {
-			t.folderLine.SetLabel("Папка для копирования не выбрана")
-		} else {
-			t.folderLine.SetLabel(cfg.CopyFrom + " → СберДиск " + cfg.CopyTo)
-		}
-
-		t.copyNow.SetEnabled(cfg.CopyFrom != "" && s.Kind == status.SignedIn && !copying)
-		t.autoBox.SetChecked(cfg.AutoCopy)
-
-		t.driveLine.SetLabel(driveLine(mounted, mounting))
-		t.mountItem.SetLabel(map[bool]string{true: "Отключить диск", false: "Подключить диск как папку"}[mounted])
-
-		setTrayIcon(t.icon, mounted)
-		t.mountItem.SetEnabled(drive.Supported && !mounting && (mounted || s.Kind == status.SignedIn))
-		t.openDrive.SetEnabled(mounted)
+		t.line.SetLabel(v.Status)
+		t.errLine.SetLabel(v.Info).SetHidden(v.InfoHidden)
+		t.icon.SetTooltip(in.State.Tooltip())
+		setTrayIcon(t.icon, v.Mounted)
+		t.signIn.SetHidden(v.SignInHidden)
+		t.openDisk.SetLabel(v.OpenLabel).SetHidden(v.OpenHidden).SetEnabled(v.OpenEnabled)
+		t.eject.SetHidden(v.EjectHidden)
+		t.signOut.SetHidden(v.SignOutHide)
+		t.loginBox.SetChecked(autostart.Enabled(homeDir()))
 		t.menu.Update()
 	})
 }
 
-// chooseFolder asks for the local folder to copy.
-func (t *tray) chooseFolder() {
-	dir, err := t.app.Dialog.OpenFile().
-		SetTitle("Папка, которую копировать в СберДиск").
-		CanChooseDirectories(true).CanChooseFiles(false).CanCreateDirectories(false).
-		PromptForSingleSelection()
-	if err != nil || dir == "" {
-		return
-	}
-
-	t.mu.Lock()
-	t.cfg.CopyFrom = dir
-	t.cfg.CopyTo = config.DefaultCopyTo(dir)
-	cfg := t.cfg
-	t.mu.Unlock()
-
-	t.saveConfig(cfg)
-	t.refresh()
-}
-
-func (t *tray) setAuto(on bool) {
-	t.mu.Lock()
-	t.cfg.AutoCopy = on
-	cfg := t.cfg
-	t.mu.Unlock()
-
-	t.saveConfig(cfg)
-	t.refresh()
-}
-
-func (t *tray) saveConfig(cfg config.Config) {
-	if err := config.Save(t.cfgPath, cfg); err != nil {
-		t.showCopy("Настройки не сохранены: " + err.Error())
-	}
-}
-
-// autoCopyLoop copies every copyEvery while automatic copying is on.
-func (t *tray) autoCopyLoop() {
-	tick := time.NewTicker(copyEvery)
+// watchUploads redraws the upload line while the disk is mounted, so the
+// menu says when everything is on SberDisk.
+func (t *tray) watchUploads(d *drive.Drive) {
+	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
+
+	last := -1
 
 	for range tick.C {
 		t.mu.Lock()
-		on := t.cfg.AutoCopy && t.cfg.CopyFrom != "" && t.state.Kind == status.SignedIn
+		ours := t.disk == d
 		t.mu.Unlock()
 
-		if on {
-			t.runCopy()
+		if !ours {
+			return
+		}
+
+		if now := d.Pending()*1000 + d.Failed(); now != last {
+			last = now
+			t.redraw()
 		}
 	}
 }
 
-// runCopy copies the chosen folder once; a copy already running is not
-// started again.
-func (t *tray) runCopy() {
+// open mounts the disk if needed and shows it in Finder.
+func (t *tray) open() {
+	if t.mount(true) {
+		t.showInFinder()
+	}
+}
+
+// mount mounts the disk as ~/SberDisk; remember records the choice for the
+// next start. It reports whether the disk is mounted afterwards.
+func (t *tray) mount(remember bool) bool {
 	t.mu.Lock()
-	if t.copying || t.cfg.CopyFrom == "" {
+	if t.disk != nil {
 		t.mu.Unlock()
 
-		return
+		return true
 	}
 
-	t.copying = true
-	from, to := t.cfg.CopyFrom, t.cfg.CopyTo
+	if t.mounting {
+		t.mu.Unlock()
+
+		return false
+	}
+
+	t.mounting = true
+	t.mu.Unlock()
+	t.redraw()
+
+	d, err := t.doMount()
+
+	t.mu.Lock()
+	t.mounting = false
+	if err == nil {
+		t.disk = d
+		if remember {
+			t.cfg.Mounted = true
+		}
+	}
+	cfg := t.cfg
 	t.mu.Unlock()
 
-	defer func() {
-		t.mu.Lock()
-		t.copying = false
-		t.mu.Unlock()
-		t.refresh()
-	}()
+	if err != nil {
+		t.setError(err.Error())
 
+		return false
+	}
+
+	log.Printf("disk mounted at %s", d.Dir)
+	t.saveConfig(cfg)
+	t.setError("")
+
+	go t.watchEject(d)
+	go t.watchUploads(d)
+
+	return true
+}
+
+func (t *tray) doMount() (*drive.Drive, error) {
 	cookie, err := t.store.Load()
 	if err != nil {
-		t.showCopy("Копирование: нет сессии — войдите")
-
-		return
+		return nil, errors.New("нет сессии — войдите")
 	}
 
-	t.showCopy("Копирование: идёт…")
-
-	res, err := copier.Copy(context.Background(), cookie, from, to, copier.Options{})
-	if errors.Is(err, sberdisk.ErrUnauthorized) {
-		t.show(status.State{Kind: status.Expired})
+	f, err := rcfs.SberDisk(context.Background(), cookie, "/", rcfs.Options{})
+	if err != nil {
+		return nil, err
 	}
 
-	t.showCopy(status.CopyLine(time.Now(), res.Files, res.Bytes, err))
+	return drive.Mount(f, mountDir())
+}
+
+// unmount ejects the disk; forget records that it should not be opened at the
+// next start. It reports whether the disk is not mounted afterwards.
+func (t *tray) unmount(forget bool) bool {
+	t.mu.Lock()
+	d := t.disk
+	// Forget the drive first, so watchEject takes the unmount for ours.
+	t.disk = nil
+	if forget {
+		t.cfg.Mounted = false
+	}
+	cfg := t.cfg
+	t.mu.Unlock()
+
+	t.saveConfig(cfg)
+
+	if d == nil {
+		t.redraw()
+
+		return true
+	}
+
+	if err := d.Unmount(); err != nil {
+		t.mu.Lock()
+		t.disk = d
+		t.mu.Unlock()
+		t.setError(err.Error())
+
+		return false
+	}
+
+	log.Printf("disk unmounted from %s", d.Dir)
+	t.setError("")
+
+	return true
+}
+
+// watchEject notices the disk ejected outside the app (in Finder) and shows
+// it as not mounted; it is not opened again at the next start.
+func (t *tray) watchEject(d *drive.Drive) {
+	err := <-d.Done()
+
+	t.mu.Lock()
+	ours := t.disk == d
+	if ours {
+		t.disk = nil
+		t.cfg.Mounted = false
+	}
+	cfg := t.cfg
+	t.mu.Unlock()
+
+	if !ours {
+		return // ejected from the menu
+	}
+
+	log.Printf("disk at %s ejected outside the app (%v)", d.Dir, err)
+
+	if err := d.ForceUnmount(); err != nil {
+		log.Printf("clean up after eject: %v", err)
+	}
+
+	t.saveConfig(cfg)
+	t.redraw()
+}
+
+// showInFinder opens the mounted disk in Finder (or the file manager).
+func (t *tray) showInFinder() {
+	opener := "xdg-open"
+
+	switch runtime.GOOS {
+	case "darwin":
+		opener = "open"
+	case "windows":
+		opener = "explorer"
+	}
+
+	//nolint:gosec // fixed program, our own folder
+	if err := exec.CommandContext(context.Background(), opener, mountDir()).Start(); err != nil {
+		log.Printf("open folder: %v", err)
+	}
+}
+
+func (t *tray) saveConfig(cfg config.Config) {
+	if err := config.Save(t.cfgPath, cfg); err != nil {
+		log.Printf("settings not saved: %v", err)
+	}
 }
 
 // openLogin opens the SberDisk site in the app's own window; the owner signs
@@ -413,136 +516,59 @@ func (t *tray) waitForLogin(ctx context.Context, w *application.WebviewWindow) {
 	}
 }
 
-// doSignOut forgets the saved session and the login window's cookies. The
-// session itself is not ended on the service.
+// doSignOut ejects the disk, forgets the saved session and the login
+// window's cookies. The session itself is not ended on the service.
 func (t *tray) doSignOut() {
+	if !t.unmount(true) {
+		return
+	}
+
 	if err := t.store.Delete(); err != nil {
 		t.show(status.State{Kind: status.Offline, Err: err})
 
 		return
 	}
 
-	go func() {
-		if webviewSupported {
-			clearWebviewCookies(cookieOf)
-		}
+	if webviewSupported {
+		clearWebviewCookies(cookieOf)
+	}
 
-		t.show(status.State{Kind: status.SignedOut})
-	}()
+	t.show(status.State{Kind: status.SignedOut})
 }
 
-// mountDir is where the disk is mounted: ~/SberDisk.
-func mountDir() string {
-	return filepath.Join(homeDir(), "SberDisk")
+// quit ejects the disk, if mounted, and quits. The disk is opened again at
+// the next start.
+func (t *tray) quit() {
+	t.ejectOnExit()
+	t.app.Quit()
 }
 
-// toggleMount mounts the disk as a folder, or unmounts it.
-func (t *tray) toggleMount() {
-	t.mu.Lock()
-	if t.mounting {
-		t.mu.Unlock()
-
-		return
-	}
-
-	t.mounting = true
-	d := t.disk
-	t.mu.Unlock()
-
-	defer func() {
-		t.mu.Lock()
-		t.mounting = false
-		t.mu.Unlock()
-		t.refresh()
-	}()
-
-	t.refresh()
-
-	if d != nil {
-		if err := d.Unmount(); err != nil {
-			t.showCopy(err.Error())
-
-			return
-		}
-
-		t.mu.Lock()
-		t.disk = nil
-		t.mu.Unlock()
-		log.Printf("disk unmounted from %s", d.Dir)
-
-		return
-	}
-
-	cookie, err := t.store.Load()
-	if err != nil {
-		t.showCopy("Диск как папка: нет сессии — войдите")
-
-		return
-	}
-
-	f, err := rcfs.SberDisk(context.Background(), cookie, "/", rcfs.Options{})
-	if err != nil {
-		t.showCopy("Диск как папка: " + err.Error())
-
-		return
-	}
-
-	d, err = drive.Mount(f, mountDir())
-	if err != nil {
-		t.showCopy(err.Error())
-
-		return
-	}
-
-	t.mu.Lock()
-	t.disk = d
-	t.mu.Unlock()
-	log.Printf("disk mounted at %s", d.Dir)
-
-	t.openMounted()
-}
-
-// openMounted shows the mounted disk in Finder (or the file manager).
-func (t *tray) openMounted() {
+// ejectOnExit ejects the disk before the app ends, waiting for uploads; it
+// runs from quit and from Wails' shutdown, whichever comes first.
+func (t *tray) ejectOnExit() {
 	t.mu.Lock()
 	d := t.disk
+	t.disk = nil
 	t.mu.Unlock()
 
 	if d == nil {
 		return
 	}
 
-	opener := "xdg-open"
-	switch runtime.GOOS {
-	case "darwin":
-		opener = "open"
-	case "windows":
-		opener = "explorer"
-	}
+	if err := d.Unmount(); err != nil {
+		log.Printf("eject on quit: %v; ejecting anyway, the rest uploads at the next start", err)
 
-	if err := exec.CommandContext(context.Background(), opener, d.Dir).Start(); err != nil { //nolint:gosec // fixed program, our own folder
-		log.Printf("open folder: %v", err)
-	}
-}
-
-// quit unmounts the disk, if mounted, and quits.
-func (t *tray) quit() {
-	t.mu.Lock()
-	d := t.disk
-	t.disk = nil
-	t.mu.Unlock()
-
-	if d != nil {
-		if err := d.Unmount(); err != nil {
-			log.Printf("unmount on quit: %v; unmounting anyway, the rest uploads at the next mount", err)
-
-			if err := d.ForceUnmount(); err != nil {
-				log.Printf("force unmount: %v", err)
-			}
+		if err := d.ForceUnmount(); err != nil {
+			log.Printf("force eject: %v", err)
 		}
 	}
 
-	t.app.Quit()
+	log.Printf("disk ejected on quit")
+}
+
+// mountDir is where the disk is mounted: ~/SberDisk.
+func mountDir() string {
+	return filepath.Join(homeDir(), "SberDisk")
 }
 
 func homeDir() string {
@@ -573,25 +599,10 @@ func (t *tray) setAutostart(on bool) {
 	}
 
 	if err != nil {
-		t.showCopy(err.Error())
+		t.setError(err.Error())
+
+		return
 	}
 
-	application.InvokeAsync(func() {
-		t.loginBox.SetChecked(autostart.Enabled(homeDir()))
-		t.menu.Update()
-	})
-}
-
-// driveLine is the menu line about the disk as a folder.
-func driveLine(mounted, mounting bool) string {
-	switch {
-	case !drive.Supported:
-		return "Диск как папка: в этой сборке нет"
-	case mounting:
-		return "Диск как папка: подключение…"
-	case mounted:
-		return "Диск как папка: " + mountDir()
-	default:
-		return "Диск как папка: не подключён"
-	}
+	t.redraw()
 }
