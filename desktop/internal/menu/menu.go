@@ -92,7 +92,7 @@ func info(in Input) string {
 	case in.Ejecting && in.Pending > 0:
 		return "Отключу, когда загружу: " + files(in.Pending) + "…"
 	case in.Ejecting:
-		return Ejecting
+		return "" // the eject item says it
 	case in.Failed > 0:
 		return "Не загрузилось: " + files(in.Failed) + " — подробности в журнале"
 	case in.Pending > 0:

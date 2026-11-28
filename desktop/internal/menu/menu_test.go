@@ -55,7 +55,7 @@ func TestBuild(t *testing.T) {
 			name: "ejecting, nothing to upload: open and eject disabled",
 			in:   Input{State: signedIn, Mounted: true, Ejecting: true},
 			want: View{
-				Status: signedIn.Line(), Info: Ejecting,
+				Status: signedIn.Line(), InfoHidden: true,
 				SignInHidden: true, OpenLabel: Open, Ejecting: true, Mounted: true,
 			},
 		},
