@@ -5,7 +5,7 @@ status=0
 while IFS= read -r f; do
   case "$f" in
     *.ru.md) pair="${f%.ru.md}.md" ;;
-    LICENSE.md|CHANGELOG.md) continue ;;
+    LICENSE.md|CHANGELOG.md|AGENTS.md) continue ;;
     *) pair="${f%.md}.ru.md" ;;
   esac
   if [[ ! -f "$pair" ]]; then

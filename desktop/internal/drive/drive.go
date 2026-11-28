@@ -279,6 +279,6 @@ func removeEmpty(dir string) {
 		return
 	}
 
-	_ = os.Remove(filepath.Join(dir, ".DS_Store")) //nolint:gosec // our own mount folder
-	_ = os.Remove(dir)                             //nolint:gosec // our own mount folder
+	_ = os.Remove(filepath.Join(dir, ".DS_Store")) //nolint:gosec,nolintlint // our own mount folder; G703 fires on unix builds only
+	_ = os.Remove(dir)                             //nolint:gosec,nolintlint // our own mount folder; G703 fires on unix builds only
 }

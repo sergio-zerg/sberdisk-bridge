@@ -1,0 +1,77 @@
+# Release builds of the CLI, the MCP server and rclone-sberdisk, run by
+# .github/workflows/release.yml on a v* tag. The macOS tray app is built by the
+# same workflow on a macOS runner (desktop/scripts/bundle-macos.sh).
+# Check locally: goreleaser check && goreleaser release --snapshot --clean
+version: 2
+project_name: sberdisk-bridge
+
+before:
+  hooks:
+    - ./scripts/licenses.sh # build/licenses/{tools,rclone}
+
+builds:
+  - id: sberdisk
+    main: ./cmd/sberdisk
+    binary: sberdisk
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.Version={{ .Version }}"]
+  - id: sberdisk-mcp
+    main: ./cmd/sberdisk-mcp
+    binary: sberdisk-mcp
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.Version={{ .Version }}"]
+  - id: rclone-sberdisk
+    dir: rclone
+    main: ./cmd/rclone-sberdisk
+    binary: rclone-sberdisk
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w"] # rclone reports its own version
+
+archives:
+  - id: tools
+    ids: [sberdisk, sberdisk-mcp]
+    name_template: "sberdisk_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE
+      - README.md
+      - README.ru.md
+      - CHANGELOG.md
+      - CHANGELOG.ru.md
+      - src: build/licenses/tools
+        dst: ThirdPartyLicenses
+  - id: rclone
+    ids: [rclone-sberdisk]
+    name_template: "rclone-sberdisk_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE
+      - docs/rclone.md
+      - docs/rclone.ru.md
+      - src: build/licenses/rclone
+        dst: ThirdPartyLicenses
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github-native # categories from .github/release.yml
+
+release:
+  prerelease: auto
+  name_template: "{{ .Version }}"

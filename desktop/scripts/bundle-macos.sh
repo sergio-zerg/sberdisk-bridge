@@ -35,6 +35,18 @@ done
 iconutil -c icns -o "$app/Contents/Resources/AppIcon.icns" "$set_dir"
 rm -rf "$(dirname "$set_dir")"
 
+# Licenses: ours, and those of every Go dependency built into the binary (MIT,
+# BSD and Apache require shipping their notices with a copy). go-licenses is
+# built first and then pointed at the GOROOT of the Go that builds the app.
+cp ../LICENSE "$app/Contents/Resources/LICENSE"
+bin="${TMPDIR:-/tmp}/sberdisk-bridge-tools"
+GOBIN="$bin" go install github.com/google/go-licenses/v2@v2.0.1
+GOROOT="$(go env GOROOT)" "$bin/go-licenses" save . \
+	--save_path="$app/Contents/Resources/ThirdPartyLicenses" \
+	--ignore github.com/sergio-zerg/sberdisk-bridge --force 2>/dev/null ||
+	{ echo "go-licenses failed; rerun it without 2>/dev/null to see why" >&2; exit 1; }
+test -n "$(ls "$app/Contents/Resources/ThirdPartyLicenses")"
+
 codesign --force --deep --sign - "$app"
 codesign --verify "$app"
 echo "built: $app ($(du -sh "$app" | cut -f1))"
