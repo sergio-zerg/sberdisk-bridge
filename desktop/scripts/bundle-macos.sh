@@ -1,11 +1,13 @@
 #!/bin/sh
 # Builds an unsigned "SberDisk Bridge.app" into desktop/dist/ (ad-hoc code
-# signature only, so macOS warns on the first start: right-click → Open).
+# signature only: a downloaded copy is stopped by macOS on the first start,
+# see docs/desktop.md) and the release archive dist/SberDisk-Bridge-macos.zip
+# with its SHA-256.
 # Usage: scripts/bundle-macos.sh [version]      — run from desktop/
 set -eu
 
 cd "$(dirname "$0")/.."
-version="${1:-0.4.0}"
+version="${1:-0.5.1}"
 app="dist/SberDisk Bridge.app"
 
 rm -rf "$app"
@@ -36,3 +38,10 @@ rm -rf "$(dirname "$set_dir")"
 codesign --force --deep --sign - "$app"
 codesign --verify "$app"
 echo "built: $app ($(du -sh "$app" | cut -f1))"
+
+# Release archive: ditto keeps the bundle's attributes and signature.
+zip="dist/SberDisk-Bridge-macos.zip"
+rm -f "$zip" "$zip.sha256"
+ditto -c -k --keepParent "$app" "$zip"
+(cd dist && shasum -a 256 "$(basename "$zip")" > "$(basename "$zip").sha256")
+echo "built: $zip ($(du -h "$zip" | cut -f1)), $(cut -d' ' -f1 "$zip.sha256")"

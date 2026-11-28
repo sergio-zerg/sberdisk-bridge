@@ -9,7 +9,8 @@ hero: true
     <h1>Your SberDisk as a plain folder</h1>
     <p class="lead">Unofficial open-source tools: a macOS menu bar app, an rclone backend with encryption, an MCP server for AI agents and a Go library.</p>
     <div class="actions">
-      <a class="btn primary" href="#install">Install</a>
+      <a class="btn primary" href="https://github.com/sergio-zerg/sberdisk-bridge/releases/latest/download/SberDisk-Bridge-macos.zip">Download for macOS</a>
+      <a class="btn" href="#install">Install</a>
       <a class="btn" href="https://github.com/sergio-zerg/sberdisk-bridge">Source on GitHub</a>
     </div>
     <span class="badge">alpha · not affiliated with Sberbank</span>
@@ -57,9 +58,9 @@ hero: true
 
 ## Install {#install}
 
-There are no prebuilt downloads yet — everything builds from source in a couple of minutes. You need [Go 1.26+](https://go.dev/dl/), and for the macOS app the Xcode Command Line Tools (`xcode-select --install`).
+**Menu bar app (macOS):** [download SberDisk-Bridge-macos.zip](https://github.com/sergio-zerg/sberdisk-bridge/releases/latest/download/SberDisk-Bridge-macos.zip) (Apple Silicon and Intel, macOS 12+), unzip it and move it to Applications. The app is not signed by Apple: on the first start macOS stops it — open **System Settings → Privacy & Security** and click **Open Anyway**. This is needed once.
 
-**Menu bar app (macOS):**
+Or build it yourself — you need [Go 1.26+](https://go.dev/dl/) and the Xcode Command Line Tools (`xcode-select --install`):
 
 ```sh
 git clone https://github.com/sergio-zerg/sberdisk-bridge
@@ -75,7 +76,7 @@ open ~/Applications/"SberDisk Bridge.app"
   <li>Work with files as usual. "Отключить СберДиск" (Eject) waits until everything is uploaded.</li>
 </ol>
 
-The app's menu is in Russian, like SberDisk itself. It is not signed: built on your own Mac, it starts right away.
+The app's menu is in Russian, like SberDisk itself. Built on your own Mac, it starts right away.
 
 **MCP server and CLI:**
 

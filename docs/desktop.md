@@ -30,6 +30,18 @@ The app never types or stores your password: you sign in on the SberDisk site yo
 Settings (whether the disk was open) are in `tray.json` in the user config folder (macOS:
 `~/Library/Application Support/sberdisk-bridge/`), readable only by you; no secrets go there.
 
+## Download (macOS)
+
+[SberDisk-Bridge-macos.zip](https://github.com/sergio-zerg/sberdisk-bridge/releases/latest/download/SberDisk-Bridge-macos.zip) — the latest release, Apple Silicon and Intel, macOS 12 or newer; its SHA-256 is
+next to it on the [releases page](https://github.com/sergio-zerg/sberdisk-bridge/releases).
+
+1. Unzip it and move **SberDisk Bridge** to Applications.
+2. Open it. The app is not signed by Apple, so macOS stops it the first time.
+3. Open **System Settings → Privacy & Security**, scroll down to the message about SberDisk Bridge and click
+   **Open Anyway**, then confirm. This is needed once.
+
+Or, in Terminal: `xattr -dr com.apple.quarantine "/Applications/SberDisk Bridge.app"`.
+
 ## Build
 
 ```sh
@@ -41,12 +53,12 @@ go build -o sberdisk-tray .   # macOS needs Xcode command line tools (cgo, WebKi
 
 ```sh
 cd desktop
-scripts/bundle-macos.sh 0.4.0          # → dist/SberDisk Bridge.app (Apple Silicon + Intel)
+scripts/bundle-macos.sh 0.5.1          # → dist/SberDisk Bridge.app (Apple Silicon + Intel) and dist/SberDisk-Bridge-macos.zip
 cp -R "dist/SberDisk Bridge.app" ~/Applications/
 ```
 
 The app is **not signed or notarized** (ad-hoc signature only). Built on your own Mac it starts as is; a
-downloaded copy is stopped by macOS on the first start — right-click it in Finder and choose "Open". It has no
+downloaded copy is stopped by macOS on the first start — see [Download](#download-macos). It has no
 Dock icon: it lives in the menu bar. A new build may ask once for access to the `sberdisk-bridge` Keychain item.
 
 Windows builds without cgo (`GOOS=windows go build .`), but sign-in there is not done yet. Linux needs GTK 3 and
