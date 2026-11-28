@@ -21,6 +21,8 @@ import (
 	"syscall"
 	"time"
 
+	rconfig "github.com/rclone/rclone/fs/config"
+
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
@@ -89,6 +91,15 @@ func main() {
 	var err error
 	if t.cfgPath, err = config.Path(); err != nil {
 		log.Fatal(err)
+	}
+
+	// The write cache holds files until they are uploaded. In ~/Library/Caches
+	// (rclone's default) cleaners delete it while the disk is mounted: Mole
+	// removed it four times on 28.11.2026, with files in it.
+	if runtime.GOOS == "darwin" {
+		if err := rconfig.SetCacheDir(filepath.Join(filepath.Dir(t.cfgPath), "cache")); err != nil {
+			log.Printf("cache folder: %v", err)
+		}
 	}
 
 	if t.cfg, err = config.Load(t.cfgPath); err != nil {
