@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	_ "github.com/rclone/rclone/backend/local" // the VFS write cache is a local rclone fs: without it every write is refused
 	"github.com/rclone/rclone/cmd/mountlib"
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/rc"
