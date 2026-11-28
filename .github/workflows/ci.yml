@@ -1,12 +1,21 @@
 name: CI
 
+# The repository is private: GitHub Free gives 2000 CI minutes a month,
+# macOS minutes count 10x and Windows 2x (November 2026 ran out at 2097).
+# So a pull request runs on Linux only (Windows is cross-built there); the
+# full macOS and Windows matrix runs after a merge to main or by hand.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -16,7 +25,10 @@ jobs:
       fail-fast: false
       matrix:
         go: ["1.26", "stable"]
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
+        exclude: # the oldest Go on Linux only
+          - { go: "1.26", os: macos-latest }
+          - { go: "1.26", os: windows-latest }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -41,7 +53,7 @@ jobs:
       fail-fast: false
       matrix:
         go: ["stable"]
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
     defaults:
       run:
         working-directory: rclone
@@ -63,8 +75,38 @@ jobs:
       - name: Test (rclone fstests on a fake service, plain and crypt)
         run: go test -race ./...
 
+  desktop-quick:
+    name: Tray app (Linux checks)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache-dependency-path: desktop/go.sum
+      - name: Verify modules
+        run: go mod verify
+      - name: Check go mod tidy
+        run: |
+          go mod tidy
+          git diff --exit-code go.mod go.sum
+      - name: Build for Windows (no cgo)
+        run: GOOS=windows GOARCH=amd64 go build ./...
+      - name: Test (menu, status, settings, autostart, mount folder)
+        run: go test -race ./internal/...
+      - uses: golangci/golangci-lint-action@v9
+        env:
+          GOOS: windows # the window code needs cgo and GTK on Linux
+        with:
+          version: latest
+          working-directory: desktop
+
   desktop:
     name: Tray app (macOS)
+    if: github.event_name != 'pull_request'
     runs-on: macos-latest
     defaults:
       run:
