@@ -151,7 +151,7 @@ func (d *Drive) Unmount() error {
 		return fmt.Errorf("отключить диск: %d файл(ов) ещё не загружено, попробуйте позже", d.Pending())
 	}
 
-	if err := d.unmount(); err != nil {
+	if err := d.unmount(false); err != nil {
 		return err
 	}
 
@@ -165,7 +165,7 @@ func (d *Drive) Unmount() error {
 // ForceUnmount unmounts without waiting for uploads; files not uploaded stay
 // in the local cache and are uploaded at the next mount.
 func (d *Drive) ForceUnmount() error {
-	if err := d.unmount(); err != nil {
+	if err := d.unmount(true); err != nil {
 		return err
 	}
 
@@ -174,13 +174,14 @@ func (d *Drive) ForceUnmount() error {
 	return nil
 }
 
-// ErrBusy means the disk could not be ejected and is still mounted.
-var ErrBusy = errors.New("не получилось отключить СберДиск — закройте файлы с него в других программах и попробуйте снова")
+// ErrBusy means the disk is in use and was not ejected.
+var ErrBusy = errors.New("СберДиск занят: идёт копирование или открыт файл. Дождитесь конца и нажмите «Отключить» ещё раз")
 
 // unmount unmounts and checks the result itself: diskutil may report a
 // failure for an unmount that happened (seen 28.11.2026: the menu said the
 // eject failed while the disk was gone).
-func (d *Drive) unmount() error {
+// force unmounts a busy disk too (on quit, after waiting).
+func (d *Drive) unmount(force bool) error {
 	// Never run the unmount command on a folder with nothing mounted: given
 	// a plain folder, "diskutil umount force" goes for the volume holding
 	// it — the Mac's own Data volume (tried, and refused, 28.11.2026).
@@ -191,7 +192,7 @@ func (d *Drive) unmount() error {
 		return nil
 	}
 
-	if err := osUnmount(d.Dir); !errors.Is(err, errNoOwnUnmount) {
+	if err := osUnmount(d.Dir, force); !errors.Is(err, errNoOwnUnmount) {
 		if err != nil && isMounted(d.Dir) {
 			fs.Errorf(nil, "unmount %s: %v", d.Dir, err)
 

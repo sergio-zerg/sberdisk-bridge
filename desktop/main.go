@@ -571,6 +571,9 @@ func (t *tray) quit() {
 
 // ejectOnExit ejects the disk before the app ends, waiting for uploads; it
 // runs from quit and from Wails' shutdown, whichever comes first.
+// quitBusyWait is how many seconds quitting waits for a busy disk.
+const quitBusyWait = 15
+
 func (t *tray) ejectOnExit() {
 	t.mu.Lock()
 	d := t.disk
@@ -581,7 +584,14 @@ func (t *tray) ejectOnExit() {
 		return
 	}
 
-	if err := d.Unmount(); err != nil {
+	// Busy (a copy onto the disk): wait a little for it, then eject anyway.
+	err := d.Unmount()
+	for i := 0; err != nil && errors.Is(err, drive.ErrBusy) && i < quitBusyWait; i++ {
+		time.Sleep(time.Second)
+		err = d.Unmount()
+	}
+
+	if err != nil {
 		log.Printf("eject on quit: %v; ejecting anyway, the rest uploads at the next start", err)
 
 		if err := d.ForceUnmount(); err != nil {
