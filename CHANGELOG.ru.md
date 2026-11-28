@@ -8,7 +8,9 @@
 
 ## [Не выпущено]
 
-## [0.6.0] — 2026-11-28
+## [0.6.1] — 2026-11-28
+
+Тег `v0.6.0` есть, но сборка его выпуска упала раньше, чем что-либо опубликовала (сбор лицензий зависимостей для трёх систем не мог перезаписать файлы «только для чтения»); 0.6.1 — тот же выпуск с исправлением.
 
 ### Добавлено
 - Сборки для Linux, macOS и Windows (amd64, arm64): архивы `sberdisk`, `sberdisk-mcp` и `rclone-sberdisk` с контрольными суммами и лицензиями зависимостей; формулы Homebrew `sergio-zerg/tap/sberdisk` и `sergio-zerg/tap/rclone-sberdisk` для macOS.
@@ -34,6 +36,6 @@
 - rclone: удалённое в корзину скрыто, пока списки отстают ([#6](https://github.com/sergio-zerg/sberdisk-bridge/pull/6)).
 - Приложение: занятый диск не отключается принудительно (это вешало Finder); пустая `~/SberDisk` не остаётся; кэш записи перенесён из `~/Library/Caches`, который чистят «чистильщики» ([#15](https://github.com/sergio-zerg/sberdisk-bridge/pull/15)).
 
-[Не выпущено]: https://github.com/sergio-zerg/sberdisk-bridge/compare/v0.6.0...HEAD
-[0.6.0]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.6.0
+[Не выпущено]: https://github.com/sergio-zerg/sberdisk-bridge/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.6.1
 [0.5.1]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.5.1

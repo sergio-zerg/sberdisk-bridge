@@ -8,7 +8,9 @@ request titles and labels.
 
 ## [Unreleased]
 
-## [0.6.0] — 2026-11-28
+## [0.6.1] — 2026-11-28
+
+The `v0.6.0` tag exists, but its release build failed before anything was published (collecting third-party licenses for three systems could not overwrite read-only files); 0.6.1 is the same release with that fixed.
 
 ### Added
 - Downloads for Linux, macOS and Windows (amd64, arm64): `sberdisk`, `sberdisk-mcp` and `rclone-sberdisk` archives with checksums and third-party licenses; Homebrew casks `sergio-zerg/tap/sberdisk` and `sergio-zerg/tap/rclone-sberdisk` for macOS.
@@ -34,6 +36,6 @@ First public release: the macOS app as a download (Apple Silicon and Intel, macO
 - rclone: trashed items hidden while listings lag ([#6](https://github.com/sergio-zerg/sberdisk-bridge/pull/6)).
 - Tray: a busy disk is not force-ejected (that hung Finder); no empty `~/SberDisk` left behind; the write cache moved out of `~/Library/Caches`, which cleaners wipe ([#15](https://github.com/sergio-zerg/sberdisk-bridge/pull/15)).
 
-[Unreleased]: https://github.com/sergio-zerg/sberdisk-bridge/compare/v0.6.0...HEAD
-[0.6.0]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.6.0
+[Unreleased]: https://github.com/sergio-zerg/sberdisk-bridge/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.6.1
 [0.5.1]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.5.1

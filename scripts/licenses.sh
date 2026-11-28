@@ -25,6 +25,9 @@ collect() { # collect <module dir> <packages> <name> [--ignore <prefix>]...
 		tmp="$out/.tmp-$name-$os"
 		(cd "$dir" && GOOS=$os $gl save "$pkgs" --save_path="$tmp" --ignore "$self" "$@" 2>/dev/null) ||
 			{ echo "go-licenses failed for $name on $os; rerun without 2>/dev/null to see why" >&2; exit 1; }
+		# go-licenses writes read-only files; make them writable first, or the
+		# next OS's copy cannot overwrite a license both OSes share.
+		chmod -R u+w "$tmp"
 		mkdir -p "$out/$name"
 		cp -R "$tmp/." "$out/$name/"
 		rm -rf "$tmp"
