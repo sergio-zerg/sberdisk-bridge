@@ -1,0 +1,38 @@
+# GitHub Pages site: https://sergio-zerg.github.io/sberdisk-bridge/
+# Every page here has an English (*.md) and a Russian (*.ru.md) version.
+title: sberdisk-bridge
+description: Unofficial open-source tools for SberDisk — the disk as a folder on a Mac, rclone, an MCP server for AI agents.
+baseurl: /sberdisk-bridge
+url: https://sergio-zerg.github.io
+repo: https://github.com/sergio-zerg/sberdisk-bridge
+markdown: kramdown
+kramdown:
+  input: GFM
+  hard_wrap: false
+plugins:
+  - jekyll-relative-links
+  - jekyll-optional-front-matter
+  - jekyll-titles-from-headings
+  - jekyll-default-layout
+  - jekyll-seo-tag
+relative_links:
+  enabled: true
+defaults:
+  - scope: { path: "" }
+    values: { layout: default }
+  - scope: { path: "desktop.md" }
+    values: { title: "Menu bar app", description: "The macOS menu bar app: SberDisk as the folder ~/SberDisk, upload status, sign-in in the app window." }
+  - scope: { path: "desktop.ru.md" }
+    values: { title: "Приложение в строке меню", description: "Приложение в строке меню macOS: СберДиск как папка ~/SberDisk, состояние загрузок, вход в окне приложения." }
+  - scope: { path: "rclone.md" }
+    values: { title: "rclone backend", description: "An rclone backend for SberDisk: sync, copy, mount and crypt encryption." }
+  - scope: { path: "rclone.ru.md" }
+    values: { title: "Модуль rclone", description: "Модуль rclone для СберДиска: sync, copy, mount и шифрование crypt." }
+  - scope: { path: "mcp.md" }
+    values: { title: "MCP server", description: "An MCP server that lets Claude, Cursor and other AI agents work with your SberDisk." }
+  - scope: { path: "mcp.ru.md" }
+    values: { title: "MCP-сервер", description: "MCP-сервер: Claude, Cursor и другие ИИ-агенты работают с вашим СберДиском." }
+  - scope: { path: "api.md" }
+    values: { title: "SberDisk web API notes", description: "Notes on the undocumented SberDisk web API, as seen from the web app." }
+  - scope: { path: "api.ru.md" }
+    values: { title: "Заметки о веб-API СберДиска", description: "Заметки о недокументированном веб-API СберДиска, как его видно из веб-приложения." }

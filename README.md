@@ -11,6 +11,8 @@
 
 # sberdisk-bridge
 
+**Site:** [sergio-zerg.github.io/sberdisk-bridge](https://sergio-zerg.github.io/sberdisk-bridge/)
+
 **Unofficial** Go toolkit for [SberDisk](https://sberdisk.ru): a client library, a command-line tool, an MCP server for AI agents, an rclone backend and an early tray app.
 
 > **Not affiliated with SberBank or the operator of the SberDisk service.** This project uses the same undocumented web API as the official web app. The API can change at any time without notice. Use at your own risk.

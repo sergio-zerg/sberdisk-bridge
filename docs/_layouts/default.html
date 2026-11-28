@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+{%- assign ru = false -%}
+{%- if page.path contains '.ru.md' -%}{%- assign ru = true -%}{%- endif -%}
+{%- if ru -%}
+  {%- assign alt = page.url | replace: '/index.ru.html', '/' | replace: '.ru.html', '.html' -%}
+  {%- assign home = '/index.ru.html' -%}
+{%- else -%}
+  {%- if page.url == '/' -%}{%- assign alt = '/index.ru.html' -%}{%- else -%}{%- assign alt = page.url | replace: '.html', '.ru.html' -%}{%- endif -%}
+  {%- assign home = '/' -%}
+{%- endif -%}
+<html lang="{% if ru %}ru{% else %}en{% endif %}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% seo %}
+  <meta property="og:image" content="{{ '/cover.png' | absolute_url }}">
+  <link rel="alternate" hreflang="{% if ru %}en{% else %}ru{% endif %}" href="{{ alt | absolute_url }}">
+  <link rel="stylesheet" href="{{ '/assets/site.css' | relative_url }}">
+  <link rel="icon" href="{{ '/assets/icon.png' | relative_url }}">
+  {%- if page.url == '/' %}
+  <script>
+    // Russian readers land on the Russian page, unless they chose English.
+    try {
+      if (!localStorage.getItem('lang') && /^ru\b/i.test(navigator.language || '')) {
+        location.replace('{{ "/index.ru.html" | relative_url }}');
+      }
+    } catch (e) {}
+  </script>
+  {%- endif %}
+</head>
+<body{% if page.hero %} class="landing"{% endif %}>
+  <header class="top">
+    <div class="wrap bar">
+      <a class="brand" href="{{ home | relative_url }}"><img src="{{ '/assets/icon.png' | relative_url }}" alt="" width="28" height="28">sberdisk-bridge</a>
+      <nav>
+        {%- if ru %}
+        <a href="{{ '/desktop.ru.html' | relative_url }}">Приложение</a>
+        <a href="{{ '/rclone.ru.html' | relative_url }}">rclone</a>
+        <a href="{{ '/mcp.ru.html' | relative_url }}">MCP</a>
+        <a href="{{ '/api.ru.html' | relative_url }}">API</a>
+        {%- else %}
+        <a href="{{ '/desktop.html' | relative_url }}">App</a>
+        <a href="{{ '/rclone.html' | relative_url }}">rclone</a>
+        <a href="{{ '/mcp.html' | relative_url }}">MCP</a>
+        <a href="{{ '/api.html' | relative_url }}">API</a>
+        {%- endif %}
+        <a href="{{ site.repo }}">GitHub</a>
+        <a class="lang" href="{{ alt | relative_url }}" data-lang="{% if ru %}en{% else %}ru{% endif %}">{% if ru %}EN{% else %}RU{% endif %}</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap{% unless page.hero %} doc{% endunless %}">
+    {{ content }}
+  </main>
+  <footer class="wrap foot">
+    {%- if ru %}
+    <p><strong>Неофициальный проект.</strong> Не связан со Сбербанком и оператором сервиса СберДиск. Работает через недокументированный веб-API, который может измениться в любой момент.</p>
+    <p>Лицензия <a href="{{ site.repo }}/blob/main/LICENSE">MIT</a> · <a href="{{ site.repo }}">Код</a> · <a href="{{ site.repo }}/issues">Вопросы и ошибки</a> · <a href="{{ site.repo }}/blob/main/SECURITY.ru.md">Безопасность</a></p>
+    {%- else %}
+    <p><strong>Unofficial project.</strong> Not affiliated with Sberbank or the operator of SberDisk. It uses an undocumented web API that may change at any time.</p>
+    <p><a href="{{ site.repo }}/blob/main/LICENSE">MIT license</a> · <a href="{{ site.repo }}">Source</a> · <a href="{{ site.repo }}/issues">Questions and bugs</a> · <a href="{{ site.repo }}/blob/main/SECURITY.md">Security</a></p>
+    {%- endif %}
+  </footer>
+  <script>
+    document.querySelectorAll('a.lang').forEach(function (a) {
+      a.addEventListener('click', function () { try { localStorage.setItem('lang', a.dataset.lang); } catch (e) {} });
+    });
+  </script>
+</body>
+</html>
