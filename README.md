@@ -99,6 +99,14 @@ make build   # binaries in bin/
 
 API notes: [docs/api.md](docs/api.md). MCP server: [docs/mcp.md](docs/mcp.md). rclone backend: [docs/rclone.md](docs/rclone.md). Tray app: [docs/desktop.md](docs/desktop.md).
 
+## Support the project
+
+sberdisk-bridge is developed in spare time. If it saves you time, you can support it with a donation — any amount, by bank card or SBP (Russian cards):
+
+[![Donate via CloudTips](https://img.shields.io/badge/Donate-CloudTips-2D8CFF)](https://pay.cloudtips.ru/p/83b10dca)
+
+A ⭐ on GitHub helps too.
+
 ## License
 
 [MIT](LICENSE)

@@ -99,6 +99,14 @@ make build   # бинарники в bin/
 
 Заметки по API: [docs/api.ru.md](docs/api.ru.md). MCP-сервер: [docs/mcp.ru.md](docs/mcp.ru.md). Модуль rclone: [docs/rclone.ru.md](docs/rclone.ru.md). Приложение в трее: [docs/desktop.ru.md](docs/desktop.ru.md).
 
+## Поддержать проект
+
+sberdisk-bridge развивается в свободное время. Если проект вам полезен, можно поддержать его донатом — любая сумма, картой или через СБП:
+
+[![Поддержать через CloudTips](https://img.shields.io/badge/Поддержать-CloudTips-2D8CFF)](https://pay.cloudtips.ru/p/83b10dca)
+
+Звезда ⭐ на GitHub тоже очень помогает.
+
 ## Лицензия
 
 [MIT](LICENSE)
