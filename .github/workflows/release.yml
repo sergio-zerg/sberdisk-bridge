@@ -1,0 +1,65 @@
+name: Release
+
+# On a v* tag: GoReleaser builds the CLI, the MCP server and rclone-sberdisk for
+# Linux, macOS and Windows, creates the GitHub release with notes generated
+# from pull requests (.github/release.yml) and checksums.txt; then the macOS job
+# builds "SberDisk Bridge.app" and attaches SberDisk-Bridge-macos.zip and its
+# .sha256 to the same release. No build cache: a release is built from scratch.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  tools:
+    name: CLI, MCP server, rclone-sberdisk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release and upload its assets
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # GoReleaser needs the tags for the version and notes
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  macos-app:
+    name: macOS app
+    needs: tools
+    runs-on: macos-latest
+    permissions:
+      contents: write # upload the app to the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Build SberDisk Bridge.app
+        working-directory: desktop
+        env:
+          TAG: ${{ github.ref_name }}
+        run: ./scripts/bundle-macos.sh "${TAG#v}"
+      - name: Attach to the release
+        working-directory: desktop
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" dist/SberDisk-Bridge-macos.zip dist/SberDisk-Bridge-macos.zip.sha256 --clobber

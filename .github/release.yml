@@ -1,0 +1,13 @@
+# Categories for the release notes GitHub generates from pull requests.
+changelog:
+  exclude:
+    labels: [dependencies]
+  categories:
+    - title: Features
+      labels: [enhancement]
+    - title: Fixes
+      labels: [bug]
+    - title: Docs
+      labels: [documentation]
+    - title: Other changes
+      labels: ["*"]

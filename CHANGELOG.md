@@ -1,0 +1,35 @@
+**English** | [Русский](CHANGELOG.ru.md)
+
+# Changelog
+
+User-visible changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+[Semantic Versioning](https://semver.org) (0.x — anything may change). Release notes on GitHub are generated from pull
+request titles and labels.
+
+## [Unreleased]
+
+### Added
+- Move and copy on the service: `Client.Move`, `Client.Copy` in the library; server-side `Move`, `DirMove` and `Copy` in the rclone backend — moved files are not re-uploaded ([#18](https://github.com/sergio-zerg/sberdisk-bridge/pull/18)).
+- Issue forms (bug, feature request) in Russian and English ([#18](https://github.com/sergio-zerg/sberdisk-bridge/pull/18)).
+- A download link for the macOS app in the README and on the site ([#17](https://github.com/sergio-zerg/sberdisk-bridge/pull/17)).
+- Contributor guide, changelog, pull request template, third-party licenses inside the app, release builds in CI.
+
+## [0.5.1] — 2026-11-28
+
+First public release: the macOS app as a download (Apple Silicon and Intel, macOS 12+, not signed by Apple).
+
+### Added
+- **Library** `pkg/sberdisk`: list, stat, download, upload, mkdir, rename, trash, quota.
+- **CLI** `sberdisk`: about, ls, get, put, mkdir, trash.
+- **MCP server** `sberdisk-mcp` for AI agents: about, list, stat, read, upload, mkdir; trash and rename behind a flag ([#3](https://github.com/sergio-zerg/sberdisk-bridge/pull/3)); `-cookie-keyring` takes the session saved by the tray app ([#8](https://github.com/sergio-zerg/sberdisk-bridge/pull/8)).
+- **rclone backend** and `rclone-sberdisk`: passes rclone `fstests`, plain and through `crypt` ([#4](https://github.com/sergio-zerg/sberdisk-bridge/pull/4)).
+- **Tray app** `sberdisk-tray` (Wails v3): first version ([#7](https://github.com/sergio-zerg/sberdisk-bridge/pull/7)); the disk as the folder `~/SberDisk` ([#10](https://github.com/sergio-zerg/sberdisk-bridge/pull/10)); unsigned macOS app, start at login, log file ([#11](https://github.com/sergio-zerg/sberdisk-bridge/pull/11)); a short menu with upload status ([#12](https://github.com/sergio-zerg/sberdisk-bridge/pull/12)); sign-in in the app window, session in the Keychain.
+- Project site on GitHub Pages in Russian and English ([#14](https://github.com/sergio-zerg/sberdisk-bridge/pull/14)); a donation link ([#16](https://github.com/sergio-zerg/sberdisk-bridge/pull/16)).
+
+### Fixed
+- Compatibility with the live API: Origin header, MIME types, names, rename, upload reservation ([#5](https://github.com/sergio-zerg/sberdisk-bridge/pull/5)).
+- rclone: trashed items hidden while listings lag ([#6](https://github.com/sergio-zerg/sberdisk-bridge/pull/6)).
+- Tray: a busy disk is not force-ejected (that hung Finder); no empty `~/SberDisk` left behind; the write cache moved out of `~/Library/Caches`, which cleaners wipe ([#15](https://github.com/sergio-zerg/sberdisk-bridge/pull/15)).
+
+[Unreleased]: https://github.com/sergio-zerg/sberdisk-bridge/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.5.1
