@@ -9,6 +9,12 @@
 ## Install
 
 ```sh
+brew install --cask sergio-zerg/tap/sberdisk   # macOS; installs sberdisk-mcp with the CLI
+```
+
+Or download the `sberdisk_…` archive for your system from the [latest release](https://github.com/sergio-zerg/sberdisk-bridge/releases/latest), or build it:
+
+```sh
 go install github.com/sergio-zerg/sberdisk-bridge/cmd/sberdisk-mcp@latest
 ```
 

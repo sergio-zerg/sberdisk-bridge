@@ -81,6 +81,13 @@ The app's menu is in Russian, like SberDisk itself. Built on your own Mac, it st
 **MCP server and CLI:**
 
 ```sh
+brew install --cask sergio-zerg/tap/sberdisk            # macOS: sberdisk and sberdisk-mcp
+brew install --cask sergio-zerg/tap/rclone-sberdisk     # macOS: rclone with the SberDisk backend
+```
+
+Linux and Windows: archives in the [latest release](https://github.com/sergio-zerg/sberdisk-bridge/releases/latest). Or build with Go:
+
+```sh
 go install github.com/sergio-zerg/sberdisk-bridge/cmd/sberdisk-mcp@latest
 go install github.com/sergio-zerg/sberdisk-bridge/cmd/sberdisk@latest
 ```

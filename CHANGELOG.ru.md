@@ -8,11 +8,14 @@
 
 ## [Не выпущено]
 
+## [0.6.0] — 2026-11-28
+
 ### Добавлено
+- Сборки для Linux, macOS и Windows (amd64, arm64): архивы `sberdisk`, `sberdisk-mcp` и `rclone-sberdisk` с контрольными суммами и лицензиями зависимостей; формулы Homebrew `sergio-zerg/tap/sberdisk` и `sergio-zerg/tap/rclone-sberdisk` для macOS.
 - Перемещение и копирование на сервисе: `Client.Move`, `Client.Copy` в библиотеке; `Move`, `DirMove` и `Copy` на стороне сервиса в модуле rclone — перемещённые файлы не загружаются заново ([#18](https://github.com/sergio-zerg/sberdisk-bridge/pull/18)).
 - Формы для ошибок и пожеланий на русском и английском ([#18](https://github.com/sergio-zerg/sberdisk-bridge/pull/18)).
 - Ссылка на скачивание приложения для macOS в README и на сайте ([#17](https://github.com/sergio-zerg/sberdisk-bridge/pull/17)).
-- Руководство для участников, журнал изменений, шаблон pull request'а, лицензии зависимостей внутри приложения, сборка выпусков в CI.
+- Руководство для участников, журнал изменений, шаблон pull request'а, правила безопасности, лицензии зависимостей внутри приложения, сборка выпусков в CI ([#19](https://github.com/sergio-zerg/sberdisk-bridge/pull/19)).
 
 ## [0.5.1] — 2026-11-28
 
@@ -31,5 +34,6 @@
 - rclone: удалённое в корзину скрыто, пока списки отстают ([#6](https://github.com/sergio-zerg/sberdisk-bridge/pull/6)).
 - Приложение: занятый диск не отключается принудительно (это вешало Finder); пустая `~/SberDisk` не остаётся; кэш записи перенесён из `~/Library/Caches`, который чистят «чистильщики» ([#15](https://github.com/sergio-zerg/sberdisk-bridge/pull/15)).
 
-[Не выпущено]: https://github.com/sergio-zerg/sberdisk-bridge/compare/v0.5.1...HEAD
+[Не выпущено]: https://github.com/sergio-zerg/sberdisk-bridge/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.6.0
 [0.5.1]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.5.1

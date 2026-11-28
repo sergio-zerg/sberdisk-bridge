@@ -44,7 +44,9 @@ Details — [roadmap](ROADMAP.md).
 ## Quick start
 
 ```sh
-go install github.com/sergio-zerg/sberdisk-bridge/cmd/sberdisk@latest
+brew install --cask sergio-zerg/tap/sberdisk   # macOS: sberdisk and sberdisk-mcp
+# or download an archive for Linux, macOS or Windows: https://github.com/sergio-zerg/sberdisk-bridge/releases/latest
+# or build: go install github.com/sergio-zerg/sberdisk-bridge/cmd/sberdisk@latest
 
 # Copy the "Cookie" request header from a logged-in browser session:
 # DevTools → Network → any request to apigw.sberdisk.ru → Request Headers → Cookie

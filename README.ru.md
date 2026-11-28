@@ -44,7 +44,9 @@
 ## Быстрый старт
 
 ```sh
-go install github.com/sergio-zerg/sberdisk-bridge/cmd/sberdisk@latest
+brew install --cask sergio-zerg/tap/sberdisk   # macOS: sberdisk и sberdisk-mcp
+# или скачайте архив для Linux, macOS или Windows: https://github.com/sergio-zerg/sberdisk-bridge/releases/latest
+# или соберите: go install github.com/sergio-zerg/sberdisk-bridge/cmd/sberdisk@latest
 
 # Скопируйте заголовок запроса Cookie из браузера, где вы вошли в СберДиск:
 # DevTools → Network → любой запрос к apigw.sberdisk.ru → Request Headers → Cookie
