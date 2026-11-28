@@ -69,10 +69,10 @@ archives:
 checksum:
   name_template: checksums.txt
 
-# Casks in github.com/sergio-zerg/homebrew-tap (macOS). Writing to another
-# repository needs a token with Contents: write on homebrew-tap, kept as the
-# HOMEBREW_TAP_TOKEN secret; without it the casks are built into dist/ but not
-# published, and the release still succeeds.
+# Casks in github.com/sergio-zerg/homebrew-tap (macOS). They are pushed over
+# SSH with a deploy key that can write to homebrew-tap only; its private half is
+# the HOMEBREW_TAP_SSH_KEY secret. Without it the casks are built into dist/ but
+# not published, and the release still succeeds.
 homebrew_casks:
   - name: sberdisk
     ids: [tools]
@@ -82,8 +82,10 @@ homebrew_casks:
     repository: &tap
       owner: sergio-zerg
       name: homebrew-tap
-      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
-    skip_upload: '{{ if envOrDefault "HOMEBREW_TAP_TOKEN" "" }}auto{{ else }}true{{ end }}'
+      git:
+        url: git@github.com:sergio-zerg/homebrew-tap.git
+        private_key: '{{ envOrDefault "HOMEBREW_TAP_SSH_KEY" "" }}'
+    skip_upload: '{{ if envOrDefault "HOMEBREW_TAP_SSH_KEY" "" }}auto{{ else }}true{{ end }}'
     hooks:
       post:
         install_steps: |
@@ -96,7 +98,7 @@ homebrew_casks:
     homepage: https://github.com/sergio-zerg/sberdisk-bridge/blob/main/docs/rclone.md
     description: rclone with an unofficial SberDisk backend
     repository: *tap
-    skip_upload: '{{ if envOrDefault "HOMEBREW_TAP_TOKEN" "" }}auto{{ else }}true{{ end }}'
+    skip_upload: '{{ if envOrDefault "HOMEBREW_TAP_SSH_KEY" "" }}auto{{ else }}true{{ end }}'
     hooks:
       post:
         install_steps: |
