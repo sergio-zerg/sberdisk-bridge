@@ -93,6 +93,8 @@ func Start() *Server {
 	mux.HandleFunc("POST /files/create", s.handleCreate)
 	mux.HandleFunc("POST /files/delete", s.handleDelete)
 	mux.HandleFunc("POST /files/rename/{id}", s.handleRename)
+	mux.HandleFunc("POST /files/move", s.handleTransfer(false))
+	mux.HandleFunc("POST /files/copy", s.handleTransfer(true))
 	mux.HandleFunc("POST /upload/session", s.handleSession)
 	mux.HandleFunc("POST /upload/file/{sid}", s.handleUpload)
 	mux.HandleFunc("GET /download/file/{id}", s.handleDownload)
@@ -394,6 +396,116 @@ func (s *Server) handleRename(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusNotFound, map[string]any{"code": "FileNotFound"})
+}
+
+// handleTransfer serves /files/move and /files/copy as observed live
+// (28.11.2026): {files: [{fromPath, toPath}], autoRename}, toPath being the
+// destination folder. A move keeps IDs; a copy makes new ones, folders with
+// everything in them. A move onto an existing name fails; a copy onto one
+// answers success and does nothing.
+func (s *Server) handleTransfer(isCopy bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Files []struct {
+				FromPath string `json:"fromPath"`
+				ToPath   string `json:"toPath"`
+			} `json:"files"`
+		}
+		if !decode(w, r, &req) {
+			return
+		}
+
+		s.mu.Lock()
+		defer s.mu.Unlock()
+
+		for _, f := range req.Files {
+			if code := s.transfer(f.FromPath, f.ToPath, isCopy); code != "" {
+				status := http.StatusUnprocessableEntity
+				if code == "InvalidFiles" {
+					status = http.StatusBadRequest
+				}
+
+				writeJSON(w, status, map[string]any{"code": code})
+
+				return
+			}
+		}
+
+		writeJSON(w, http.StatusOK, map[string]any{"message": "ok"})
+	}
+}
+
+// transfer moves or copies from into the folder toDir; it returns the live
+// error code, or "" on success.
+func (s *Server) transfer(from, toDir string, isCopy bool) string {
+	if code := s.checkTransfer(from, toDir, isCopy); code != "" {
+		return code
+	}
+
+	np := path.Join(toDir, s.items[from].Name)
+	if _, ok := s.items[np]; ok {
+		if isCopy {
+			return "" // live: success, nothing copied
+		}
+
+		return "MoveFilesTransactionFailed"
+	}
+
+	for q, sub := range s.items {
+		if q != from && !strings.HasPrefix(q, from+"/") {
+			continue
+		}
+
+		nq := np + strings.TrimPrefix(q, from)
+
+		if isCopy {
+			c := *sub
+			s.nextID++
+			c.ID = s.nextID
+			c.Dir = path.Dir(nq)
+			c.data = append([]byte(nil), sub.data...)
+
+			if !c.IsFolder {
+				c.DownloadURL = s.srv.URL + "/download/file/" + strconv.FormatInt(c.ID, 10) + "?purpose=download"
+			}
+
+			s.items[nq] = &c
+
+			continue
+		}
+
+		delete(s.items, q)
+		sub.Dir = path.Dir(nq)
+		s.items[nq] = sub
+	}
+
+	return ""
+}
+
+// checkTransfer returns the live error code for a move or copy that cannot
+// be done, or "".
+func (s *Server) checkTransfer(from, toDir string, isCopy bool) string {
+	pick := func(move, cp string) string {
+		if isCopy {
+			return cp
+		}
+
+		return move
+	}
+
+	if _, ok := s.items[from]; !ok {
+		return "InvalidFiles"
+	}
+
+	if dst, ok := s.items[toDir]; toDir != "/" && (!ok || !dst.IsFolder) {
+		return pick("MoveToFilePathNotFoundFailed", "CopyDestinationNotFound")
+	}
+
+	if toDir == from || strings.HasPrefix(toDir, from+"/") {
+		return pick("MoveParentFileToChildrenFolder", "CopyFilesError")
+	}
+
+	return ""
 }
 
 // trimNames trims spaces around every name in p, as the real service does

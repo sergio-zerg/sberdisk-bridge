@@ -1,0 +1,41 @@
+name: "Ошибка / Bug"
+description: "Что-то работает не так / Something does not work"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Никогда не вставляйте cookie, пароли и коды** — ни сюда, ни в журналы. Журнал приложения их не содержит.
+        **Never paste cookies, passwords or codes** — here or in logs. The app's log has none.
+  - type: dropdown
+    id: part
+    attributes:
+      label: "Часть / Part"
+      options:
+        - "Приложение для macOS / macOS app"
+        - "Модуль rclone / rclone backend"
+        - "MCP-сервер / MCP server"
+        - "Утилита sberdisk / CLI"
+        - "Библиотека pkg/sberdisk / Go library"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "Версия и система / Version and OS"
+      placeholder: "0.5.1, macOS 15.3, Apple Silicon"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: "Что случилось / What happened"
+      description: "Шаги, что ожидали, что получили / Steps, what you expected, what you got"
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: "Журнал / Log"
+      description: "macOS: ~/Library/Logs/sberdisk-bridge/tray.log — последние строки / last lines"
+      render: text

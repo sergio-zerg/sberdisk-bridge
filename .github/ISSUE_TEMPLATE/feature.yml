@@ -1,0 +1,26 @@
+name: "Пожелание / Feature request"
+description: "Предложить доработку / Suggest an improvement"
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: "Что хотите сделать / What do you want to do"
+      description: "Задача своими словами, а не решение / The task in your words, not the solution"
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: "Как сейчас / How you do it now"
+  - type: dropdown
+    id: platform
+    attributes:
+      label: "Где / Where"
+      multiple: true
+      options:
+        - macOS
+        - Windows
+        - Linux
+        - "rclone"
+        - "MCP"

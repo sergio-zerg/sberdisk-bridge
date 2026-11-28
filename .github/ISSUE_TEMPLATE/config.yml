@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "Вопрос или идея / Question or idea"
+    url: https://github.com/sergio-zerg/sberdisk-bridge/discussions
+    about: "Обсуждения: вопросы, идеи, рассказы о том, как вы пользуетесь / Discussions: questions, ideas, how you use it"
+  - name: "Уязвимость / Security issue"
+    url: https://github.com/sergio-zerg/sberdisk-bridge/blob/main/SECURITY.md
+    about: "Не публично — см. SECURITY.md / Not in public — see SECURITY.md"

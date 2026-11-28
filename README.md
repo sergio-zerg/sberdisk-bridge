@@ -21,7 +21,7 @@
 
 | Part | Status |
 | --- | --- |
-| `pkg/sberdisk` — Go client library | ✅ list, stat, download, upload, mkdir, rename, trash, quota |
+| `pkg/sberdisk` — Go client library | ✅ list, stat, download, upload, mkdir, rename, move, copy, trash, quota |
 | `cmd/sberdisk` — CLI | ✅ about, ls, get, put, mkdir, trash |
 | `cmd/sberdisk-mcp` — MCP server for AI agents | ✅ about, list, stat, read, upload, mkdir; trash and rename behind a flag — [guide](docs/mcp.md) |
 | `rclone/` — rclone backend + `rclone-sberdisk` | ✅ passes rclone `fstests` (plain and `crypt`) on a fake service and on the live service — [guide](docs/rclone.md) |
@@ -86,7 +86,6 @@ items, err := c.List(ctx, "/photos")
 ## Known limits
 
 - Uploads are sent in a single request; the service has no resumable upload, so an interrupted upload starts over.
-- Move and copy are not implemented yet (request format not verified).
 - Session lifetime is not documented; when the cookie expires you get `ErrUnauthorized`.
 
 ## Development
@@ -98,6 +97,10 @@ make build   # binaries in bin/
 ```
 
 API notes: [docs/api.md](docs/api.md). MCP server: [docs/mcp.md](docs/mcp.md). rclone backend: [docs/rclone.md](docs/rclone.md). Tray app: [docs/desktop.md](docs/desktop.md).
+
+## Ideas and bugs
+
+[Suggest a feature or report a bug](https://github.com/sergio-zerg/sberdisk-bridge/issues/new/choose) · [Questions and ideas](https://github.com/sergio-zerg/sberdisk-bridge/discussions) · [Roadmap](ROADMAP.md)
 
 ## Support the project
 

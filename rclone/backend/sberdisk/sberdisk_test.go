@@ -146,7 +146,10 @@ func TestUpdateLeavesNoPartialFile(t *testing.T) {
 	}
 }
 
-func TestMoveRenamesWithinFolderOnly(t *testing.T) {
+// TestMove covers a rename, a move to another folder (the ID is kept, live
+// 28.11.2026), a move and rename at once, and what falls back to copy and
+// delete.
+func TestMove(t *testing.T) {
 	ctx := t.Context()
 	f := newFs(t, "unit-move")
 	mover, ok := f.(fs.Mover)
@@ -166,8 +169,46 @@ func TestMoveRenamesWithinFolderOnly(t *testing.T) {
 		t.Fatalf("after rename: remote %s, paths %v", moved.Remote(), srv.Paths())
 	}
 
-	if _, err := mover.Move(ctx, moved, "other/b.txt"); !errors.Is(err, fs.ErrorCantMove) {
-		t.Fatalf("Move across folders error = %v, want ErrorCantMove", err)
+	across, err := mover.Move(ctx, moved, "other/b.txt")
+	if err != nil {
+		t.Fatalf("Move across folders: %v", err)
+	}
+
+	if idOf(t, across) != idOf(t, moved) || !srv.Exists("/unit-move/other/b.txt") {
+		t.Fatalf("after move: ID %s (was %s), paths %v", idOf(t, across), idOf(t, moved), srv.Paths())
+	}
+
+	// The listing of the old folder must not show it any more.
+	entries, err := f.List(ctx, "dir")
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("old folder after move: %v, %v", entries, err)
+	}
+
+	both, err := mover.Move(ctx, across, "third/c.txt")
+	if err != nil || !srv.Exists("/unit-move/third/c.txt") || srv.Exists("/unit-move/other/b.txt") {
+		t.Fatalf("Move and rename: %v, paths %v", err, srv.Paths())
+	}
+
+	testMoveFallbacks(ctx, t, f, both)
+}
+
+// testMoveFallbacks checks the moves the service cannot do: rclone copies
+// and deletes for them.
+func testMoveFallbacks(ctx context.Context, t *testing.T, f fs.Fs, both fs.Object) {
+	t.Helper()
+
+	mover, _ := f.(fs.Mover)
+
+	// The service keeps a file's extension on rename: rclone copies instead.
+	if _, err := mover.Move(ctx, both, "third/c.md"); !errors.Is(err, fs.ErrorCantMove) {
+		t.Fatalf("Move with a new extension error = %v, want ErrorCantMove", err)
+	}
+
+	// Onto an existing file: rclone copies and deletes instead.
+	put(ctx, t, f, "fourth/c.txt", "y")
+
+	if _, err := mover.Move(ctx, both, "fourth/c.txt"); !errors.Is(err, fs.ErrorCantMove) {
+		t.Fatalf("Move onto an existing file error = %v, want ErrorCantMove", err)
 	}
 }
 
@@ -243,4 +284,15 @@ func TestTrashedHiddenWhileListingLags(t *testing.T) {
 	if err := f.Rmdir(ctx, ""); !errors.Is(err, fs.ErrorDirectoryNotEmpty) {
 		t.Fatalf("Rmdir of a non-empty folder error = %v", err)
 	}
+}
+
+func idOf(t *testing.T, o fs.Object) string {
+	t.Helper()
+
+	ider, ok := o.(fs.IDer)
+	if !ok {
+		t.Fatalf("%v has no ID", o)
+	}
+
+	return ider.ID()
 }

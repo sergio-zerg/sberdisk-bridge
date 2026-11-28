@@ -92,6 +92,5 @@ Connecting it to Claude Desktop, Cursor and others: see the [MCP guide](mcp.md).
 - Alpha. The service does not publish its API, and it may change without notice.
 - Signing in from the app works on macOS only so far; on Windows and Linux use rclone, the MCP server and the CLI.
 - A file is uploaded whole in one request: the service has no resumable uploads.
-- No move or copy inside the disk yet.
 
-Found a bug or have an idea — [open an issue](https://github.com/sergio-zerg/sberdisk-bridge/issues). [Roadmap](https://github.com/sergio-zerg/sberdisk-bridge/blob/main/ROADMAP.md).
+Found a bug or have an idea — [open an issue](https://github.com/sergio-zerg/sberdisk-bridge/issues/new/choose). [Roadmap](https://github.com/sergio-zerg/sberdisk-bridge/blob/main/ROADMAP.md).
