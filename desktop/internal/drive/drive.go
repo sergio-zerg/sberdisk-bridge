@@ -7,11 +7,9 @@
 package drive
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -72,7 +70,20 @@ func Mount(f fs.Fs, dir string) (*Drive, error) {
 	vo.DirCacheTime = fs.Duration(time.Minute) // gentle: one listing per folder per minute
 
 	mnt := mountlib.NewMountPoint(mountFn, dir, f, &mo, &vo)
-	if _, err := mnt.Mount(); err != nil {
+	_, err := mnt.Mount()
+	if err != nil && strings.Contains(err.Error(), "Resource busy") && len(localFiles(dir)) == 0 {
+		// The empty folder itself was held (Finder had it open after a
+		// failed eject, 28.11.2026); a new folder in its place mounts.
+		fs.Logf(nil, "mount at %s: %v; trying again on a new folder", dir, err)
+		removeEmpty(dir)
+
+		if err = os.MkdirAll(dir, 0o700); err == nil {
+			mnt = mountlib.NewMountPoint(mountFn, dir, f, &mo, &vo)
+			_, err = mnt.Mount()
+		}
+	}
+
+	if err != nil {
 		return nil, fmt.Errorf("диск как папка: %w", err)
 	}
 
@@ -140,9 +151,13 @@ func (d *Drive) Unmount() error {
 		return fmt.Errorf("отключить диск: %d файл(ов) ещё не загружено, попробуйте позже", d.Pending())
 	}
 
-	if err := d.mnt.Unmount(); err != nil {
-		return fmt.Errorf("отключить диск: %w", err)
+	if err := d.unmount(false); err != nil {
+		return err
 	}
+
+	// An empty ~/SberDisk left behind took a dropped folder that then never
+	// uploaded (seen 28.11.2026).
+	removeEmpty(d.Dir)
 
 	return nil
 }
@@ -150,13 +165,71 @@ func (d *Drive) Unmount() error {
 // ForceUnmount unmounts without waiting for uploads; files not uploaded stay
 // in the local cache and are uploaded at the next mount.
 func (d *Drive) ForceUnmount() error {
-	if err := d.mnt.Unmount(); err != nil {
-		return fmt.Errorf("отключить диск: %w", err)
+	if err := d.unmount(true); err != nil {
+		return err
 	}
 
 	removeEmpty(d.Dir)
 
 	return nil
+}
+
+// ErrBusy means the disk is in use and was not ejected.
+var ErrBusy = errors.New("СберДиск занят: идёт копирование или открыт файл. Дождитесь конца и нажмите «Отключить» ещё раз")
+
+// unmount unmounts and checks the result itself: diskutil may report a
+// failure for an unmount that happened (seen 28.11.2026: the menu said the
+// eject failed while the disk was gone).
+// force unmounts a busy disk too (on quit, after waiting).
+func (d *Drive) unmount(force bool) error {
+	// Never run the unmount command on a folder with nothing mounted: given
+	// a plain folder, "diskutil umount force" goes for the volume holding
+	// it — the Mac's own Data volume (tried, and refused, 28.11.2026).
+	if !isMounted(d.Dir) {
+		fs.Logf(nil, "%s is not mounted any more; stopping the VFS only", d.Dir)
+		d.shutdownVFS()
+
+		return nil
+	}
+
+	if err := osUnmount(d.Dir, force); !errors.Is(err, errNoOwnUnmount) {
+		if err != nil && isMounted(d.Dir) {
+			fs.Errorf(nil, "unmount %s: %v", d.Dir, err)
+
+			return ErrBusy
+		}
+
+		// Unmounted. rclone's unmount would now run diskutil on the plain
+		// folder, so only the VFS is stopped; its NFS server has seen the
+		// unmount and stays idle until the app quits.
+		d.shutdownVFS()
+
+		return nil
+	}
+
+	err := d.mnt.Unmount()
+	if err == nil {
+		return nil
+	}
+
+	if !isMounted(d.Dir) {
+		fs.Logf(nil, "unmount reported %v, but %s is no longer mounted", err, d.Dir)
+
+		return nil
+	}
+
+	fs.Errorf(nil, "unmount %s: %v", d.Dir, err)
+
+	return ErrBusy
+}
+
+// errNoOwnUnmount means osUnmount is not used on this system.
+var errNoOwnUnmount = errors.New("no own unmount here")
+
+func (d *Drive) shutdownVFS() {
+	if d.mnt.VFS != nil {
+		d.mnt.VFS.Shutdown()
+	}
 }
 
 // uploadWait bounds how long Unmount waits for uploads.
@@ -165,15 +238,18 @@ var uploadWait = 2 * time.Minute
 // clearStale removes a dead mount left at dir by an app that was killed: on
 // macOS such a folder cannot be read, and a new mount over it would fail.
 func clearStale(dir string) {
-	if _, err := os.ReadDir(dir); err == nil || errors.Is(err, os.ErrNotExist) || runtime.GOOS != "darwin" {
+	if runtime.GOOS != "darwin" {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
+	// Mounted before this run mounted anything: left by an app that was
+	// killed. Never list it first: on a dead mount that hangs.
+	if !isMounted(dir) {
+		return
+	}
 
-	out, err := exec.CommandContext(ctx, "diskutil", "umount", "force", dir).CombinedOutput() //nolint:gosec // fixed program, our own mount folder
-	fs.Logf(nil, "stale mount at %s: diskutil umount force: %v %s", dir, err, out)
+	err := forceUnmount(dir)
+	fs.Logf(nil, "stale mount at %s: unmount: %v", dir, err)
 }
 
 // localFiles lists what lies in dir on this computer, except Finder's
@@ -203,6 +279,6 @@ func removeEmpty(dir string) {
 		return
 	}
 
-	_ = os.Remove(filepath.Join(dir, ".DS_Store"))
-	_ = os.Remove(dir)
+	_ = os.Remove(filepath.Join(dir, ".DS_Store")) //nolint:gosec // our own mount folder
+	_ = os.Remove(dir)                             //nolint:gosec // our own mount folder
 }
