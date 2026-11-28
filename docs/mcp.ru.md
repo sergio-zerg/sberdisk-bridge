@@ -18,6 +18,20 @@ brew install --cask sergio-zerg/tap/sberdisk   # macOS; ставит sberdisk-mc
 go install github.com/sergio-zerg/sberdisk-bridge/cmd/sberdisk-mcp@latest
 ```
 
+Или запустите в Docker (образ для Linux amd64/arm64, stdio; cookie берётся из окружения — `-cookie-keyring` в контейнере не работает):
+
+```json
+{
+  "mcpServers": {
+    "sberdisk": {
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "-e", "SBERDISK_COOKIE", "ghcr.io/sergio-zerg/sberdisk-mcp"],
+      "env": { "SBERDISK_COOKIE": "<заголовок Cookie>" }
+    }
+  }
+}
+```
+
 ## Вход
 
 Скопируйте заголовок запроса `Cookie` из браузера, где вы вошли в СберДиск (DevTools → Network → любой запрос к `apigw.sberdisk.ru` → Request Headers → Cookie), и:

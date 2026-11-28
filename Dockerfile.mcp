@@ -1,0 +1,10 @@
+# The MCP server as an OCI image, built by GoReleaser (dockers_v2, see
+# .goreleaser.yaml) from the release binaries and pushed to
+# ghcr.io/sergio-zerg/sberdisk-mcp. Run it over stdio:
+#   docker run -i --rm -e SBERDISK_COOKIE ghcr.io/sergio-zerg/sberdisk-mcp
+# distroless/static has CA certificates for HTTPS and runs as a non-root user.
+FROM gcr.io/distroless/static-debian12:nonroot
+ARG TARGETPLATFORM
+COPY LICENSE build/licenses/tools-notices.txt /usr/share/licenses/sberdisk-bridge/
+COPY $TARGETPLATFORM/sberdisk-mcp /usr/bin/sberdisk-mcp
+ENTRYPOINT ["/usr/bin/sberdisk-mcp"]
