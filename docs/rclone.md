@@ -15,6 +15,12 @@ passed, 0 failed; the plain run skips the `FsEncoding` group — see [Names](#na
 ## Install
 
 ```sh
+brew install --cask sergio-zerg/tap/rclone-sberdisk   # macOS
+```
+
+Or download the `rclone-sberdisk_…` archive for Linux, macOS or Windows from the [latest release](https://github.com/sergio-zerg/sberdisk-bridge/releases/latest), or build it:
+
+```sh
 cd rclone
 go build -o rclone-sberdisk ./cmd/rclone-sberdisk
 ```

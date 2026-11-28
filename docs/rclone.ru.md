@@ -12,7 +12,13 @@
 сервиса в памяти, и на живом сервисе 27.11.2026: напрямую 71 пройден, через `crypt` 98 пройдено, 0 упало; прямой
 прогон пропускает группу `FsEncoding` — см. [Имена](#имена).
 
-## Сборка
+## Установка
+
+```sh
+brew install --cask sergio-zerg/tap/rclone-sberdisk   # macOS
+```
+
+Или скачайте архив `rclone-sberdisk_…` для Linux, macOS или Windows из [последнего выпуска](https://github.com/sergio-zerg/sberdisk-bridge/releases/latest), или соберите:
 
 ```sh
 cd rclone

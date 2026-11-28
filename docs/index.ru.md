@@ -81,6 +81,13 @@ open ~/Applications/"SberDisk Bridge.app"
 **MCP-сервер и утилита:**
 
 ```sh
+brew install --cask sergio-zerg/tap/sberdisk            # macOS: sberdisk и sberdisk-mcp
+brew install --cask sergio-zerg/tap/rclone-sberdisk     # macOS: rclone с модулем СберДиска
+```
+
+Linux и Windows: архивы в [последнем выпуске](https://github.com/sergio-zerg/sberdisk-bridge/releases/latest). Или соберите на Go:
+
+```sh
 go install github.com/sergio-zerg/sberdisk-bridge/cmd/sberdisk-mcp@latest
 go install github.com/sergio-zerg/sberdisk-bridge/cmd/sberdisk@latest
 ```

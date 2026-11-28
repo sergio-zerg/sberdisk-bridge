@@ -69,6 +69,41 @@ archives:
 checksum:
   name_template: checksums.txt
 
+# Casks in github.com/sergio-zerg/homebrew-tap (macOS). Writing to another
+# repository needs a token with Contents: write on homebrew-tap, kept as the
+# HOMEBREW_TAP_TOKEN secret; without it the casks are built into dist/ but not
+# published, and the release still succeeds.
+homebrew_casks:
+  - name: sberdisk
+    ids: [tools]
+    binaries: [sberdisk, sberdisk-mcp]
+    homepage: https://sergio-zerg.github.io/sberdisk-bridge/
+    description: Unofficial SberDisk CLI and MCP server for AI agents
+    repository: &tap
+      owner: sergio-zerg
+      name: homebrew-tap
+      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
+    skip_upload: '{{ if envOrDefault "HOMEBREW_TAP_TOKEN" "" }}auto{{ else }}true{{ end }}'
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/sberdisk", "{{ .StagedPath }}/sberdisk-mcp"]
+          end
+  - name: rclone-sberdisk
+    ids: [rclone]
+    binaries: [rclone-sberdisk]
+    homepage: https://github.com/sergio-zerg/sberdisk-bridge/blob/main/docs/rclone.md
+    description: rclone with an unofficial SberDisk backend
+    repository: *tap
+    skip_upload: '{{ if envOrDefault "HOMEBREW_TAP_TOKEN" "" }}auto{{ else }}true{{ end }}'
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/rclone-sberdisk"]
+          end
+
 changelog:
   use: github-native # categories from .github/release.yml
 
