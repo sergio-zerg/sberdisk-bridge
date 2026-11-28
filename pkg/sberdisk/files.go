@@ -2,6 +2,7 @@ package sberdisk
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -151,6 +152,67 @@ func (c *Client) Mkdir(ctx context.Context, p string) error {
 
 	if err := c.doJSON(ctx, http.MethodPost, c.apiURL+"/files/create", body, nil); err != nil {
 		return fmt.Errorf("mkdir %s: %w", p, err)
+	}
+
+	return nil
+}
+
+// Move moves the file or folder at from into the folder toDir, keeping its
+// name. toDir must exist. An item of the same name already there is an
+// error (the service is not asked to rename).
+func (c *Client) Move(ctx context.Context, from, toDir string) error {
+	return c.transfer(ctx, "move", from, toDir)
+}
+
+// Copy copies the file or folder at from into the folder toDir, keeping its
+// name; a folder is copied with everything in it. toDir must exist. An item
+// of the same name already there is an error matching ErrExists: the service
+// itself answers such a copy with success and does nothing (live 28.11.2026),
+// so Copy checks the folder first.
+func (c *Client) Copy(ctx context.Context, from, toDir string) error {
+	p, err := CleanPath(from)
+	if err != nil {
+		return err
+	}
+
+	d, err := CleanPath(toDir)
+	if err != nil {
+		return err
+	}
+
+	if _, err := c.Stat(ctx, path.Join(d, path.Base(p))); err == nil {
+		return fmt.Errorf("copy %s to %s: %w", p, d, ErrExists)
+	} else if !errors.Is(err, ErrNotFound) {
+		return err
+	}
+
+	return c.transfer(ctx, "copy", p, d)
+}
+
+// transfer posts /files/move or /files/copy in the web app's format
+// ({files: [{fromPath, toPath}], autoRename}, read from its code 28.11.2026).
+func (c *Client) transfer(ctx context.Context, op, from, toDir string) error {
+	from, err := CleanPath(from)
+	if err != nil {
+		return err
+	}
+
+	toDir, err = CleanPath(toDir)
+	if err != nil {
+		return err
+	}
+
+	if from == "/" {
+		return fmt.Errorf("%s /: %w", op, ErrInvalidPath)
+	}
+
+	body := map[string]any{
+		"files":      []map[string]string{{"fromPath": from, "toPath": toDir}},
+		"autoRename": false,
+	}
+
+	if err := c.doJSON(ctx, http.MethodPost, c.apiURL+"/files/"+op, body, nil); err != nil {
+		return fmt.Errorf("%s %s to %s: %w", op, from, toDir, err)
 	}
 
 	return nil

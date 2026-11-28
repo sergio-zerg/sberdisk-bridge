@@ -21,7 +21,7 @@
 
 | Часть | Состояние |
 | --- | --- |
-| `pkg/sberdisk` — библиотека-клиент на Go | ✅ список, информация о файле, скачивание, загрузка, папки, переименование, корзина, занятое место |
+| `pkg/sberdisk` — библиотека-клиент на Go | ✅ список, информация о файле, скачивание, загрузка, папки, переименование, перенос, копирование, корзина, занятое место |
 | `cmd/sberdisk` — консольная утилита | ✅ about, ls, get, put, mkdir, trash |
 | `cmd/sberdisk-mcp` — MCP-сервер для ИИ-агентов | ✅ about, list, stat, read, upload, mkdir; trash и rename — по флагу — [инструкция](docs/mcp.ru.md) |
 | `rclone/` — модуль rclone + `rclone-sberdisk` | ✅ проходит `fstests` rclone (напрямую и через `crypt`) на имитации и на живом сервисе — [инструкция](docs/rclone.ru.md) |
@@ -86,7 +86,6 @@ items, err := c.List(ctx, "/photos")
 ## Известные ограничения
 
 - Файл загружается одним запросом: докачки в сервисе нет, прерванная загрузка начинается заново.
-- Перемещение и копирование пока не сделаны (формат запроса не проверен).
 - Время жизни сессии не документировано; когда cookie истечёт, придёт ошибка `ErrUnauthorized`.
 
 ## Разработка
@@ -98,6 +97,10 @@ make build   # бинарники в bin/
 ```
 
 Заметки по API: [docs/api.ru.md](docs/api.ru.md). MCP-сервер: [docs/mcp.ru.md](docs/mcp.ru.md). Модуль rclone: [docs/rclone.ru.md](docs/rclone.ru.md). Приложение в трее: [docs/desktop.ru.md](docs/desktop.ru.md).
+
+## Идеи и ошибки
+
+[Предложить доработку или сообщить об ошибке](https://github.com/sergio-zerg/sberdisk-bridge/issues/new/choose) · [Вопросы и идеи](https://github.com/sergio-zerg/sberdisk-bridge/discussions) · [Роадмап](ROADMAP.ru.md)
 
 ## Поддержать проект
 

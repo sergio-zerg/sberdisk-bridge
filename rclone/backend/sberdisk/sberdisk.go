@@ -115,6 +115,35 @@ type Fs struct {
 	// Live (27.11.2026) a listing has shown a trashed file for more than 7 s,
 	// so such IDs are hidden from listings for tombstoneTTL.
 	trashed sync.Map
+
+	// moved holds items this Fs moved out of a folder (movedKey → time.Time):
+	// listings of the old folder can show them for a while, like trashed
+	// ones, while the item (same ID) is already in its new folder.
+	moved sync.Map
+}
+
+// movedKey is an item ID in the folder it was moved out of.
+type movedKey struct {
+	dir string
+	id  int64
+}
+
+// fresh reports whether the time stored in m under key is within
+// tombstoneTTL, forgetting it otherwise.
+func fresh(m *sync.Map, key any) bool {
+	v, ok := m.Load(key)
+	if !ok {
+		return false
+	}
+
+	at, _ := v.(time.Time) // only time.Time is stored
+	if time.Since(at) > tombstoneTTL {
+		m.Delete(key)
+
+		return false
+	}
+
+	return true
 }
 
 // tombstoneTTL is how long a trashed ID stays hidden from listings.
@@ -133,21 +162,7 @@ func (f *Fs) trash(ctx context.Context, id int64) error {
 }
 
 // isTrashed reports whether this Fs trashed id within tombstoneTTL.
-func (f *Fs) isTrashed(id int64) bool {
-	v, ok := f.trashed.Load(id)
-	if !ok {
-		return false
-	}
-
-	at, _ := v.(time.Time) // only time.Time is stored
-	if time.Since(at) > tombstoneTTL {
-		f.trashed.Delete(id)
-
-		return false
-	}
-
-	return true
-}
+func (f *Fs) isTrashed(id int64) bool { return fresh(&f.trashed, id) }
 
 // list lists the folder at the absolute path p without items this Fs trashed.
 func (f *Fs) list(ctx context.Context, p string) ([]sberdisk.Item, error) {
@@ -159,7 +174,7 @@ func (f *Fs) list(ctx context.Context, p string) ([]sberdisk.Item, error) {
 	live := items[:0]
 
 	for _, it := range items {
-		if !f.isTrashed(it.ID) {
+		if !f.isTrashed(it.ID) && !fresh(&f.moved, movedKey{p, it.ID}) {
 			live = append(live, it)
 		}
 	}
@@ -469,7 +484,12 @@ func spool(in io.Reader) (*os.File, int64, error) {
 
 // Mkdir creates dir and any missing parents.
 func (f *Fs) Mkdir(ctx context.Context, dir string) error {
-	p := f.abs(dir)
+	return f.mkdirAbs(ctx, f.abs(dir))
+}
+
+// mkdirAbs creates the folder at the absolute path p and any missing
+// parents.
+func (f *Fs) mkdirAbs(ctx context.Context, p string) error {
 	if p == "/" {
 		return nil
 	}
@@ -540,27 +560,31 @@ func (f *Fs) Rmdir(ctx context.Context, dir string) error {
 	return nil
 }
 
-// Move renames src within its folder. Moves between folders are not
-// supported: the request format of the service is not verified.
+// Move moves src to remote: a rename within its folder, a move to another
+// folder, or both. The service keeps the item's ID on a move. What the
+// service cannot do directly returns fs.ErrorCantMove, and rclone copies and
+// deletes instead: an existing item at remote, a changed file extension (the
+// service keeps it on rename).
 func (f *Fs) Move(ctx context.Context, src fs.Object, remote string) (fs.Object, error) {
 	o, ok := src.(*Object)
 	if !ok || o.fs.account() != f.account() {
 		return nil, fs.ErrorCantMove
 	}
 
-	from, to := f.abs(o.remote), f.abs(remote)
-	if path.Dir(from) != path.Dir(to) {
-		return nil, fs.ErrorCantMove
-	}
-
-	// The service keeps a file's extension on rename: let rclone copy and
-	// delete when the extension changes.
+	from, to := o.fs.abs(o.remote), f.abs(remote)
 	name := path.Base(to)
+
 	if sberdisk.RenamedName(o.item.Name, name, false) != name {
 		return nil, fs.ErrorCantMove
 	}
 
-	if err := f.client.Rename(ctx, o.item.ID, name); err != nil {
+	if path.Dir(from) != path.Dir(to) {
+		if err := f.mkdirAbs(ctx, path.Dir(to)); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := f.moveItem(ctx, o.item.ID, from, to); err != nil {
 		if errors.Is(err, sberdisk.ErrExists) {
 			return nil, fs.ErrorCantMove // let rclone copy and delete instead
 		}
@@ -574,6 +598,169 @@ func (f *Fs) Move(ctx context.Context, src fs.Object, remote string) (fs.Object,
 	it.Name = name
 
 	return f.newObject(remote, it), nil
+}
+
+// moveItem moves the item id from the absolute path from to to: a rename
+// when only the name changes, a move when only the folder changes. When both
+// change it moves first and renames in the new folder; if the old name is
+// taken there, it renames first and moves then. A failed second step undoes
+// the first.
+func (f *Fs) moveItem(ctx context.Context, id int64, from, to string) error {
+	fromDir, toDir := path.Dir(from), path.Dir(to)
+	oldName, name := path.Base(from), path.Base(to)
+
+	switch {
+	case fromDir == toDir && oldName == name:
+		return nil
+	case fromDir == toDir:
+		return f.client.Rename(ctx, id, name)
+	case oldName == name:
+		return f.relocate(ctx, id, from, toDir)
+	}
+
+	err := f.relocate(ctx, id, from, toDir)
+	if err == nil {
+		if err = f.client.Rename(ctx, id, name); err == nil {
+			return nil
+		}
+
+		if uerr := f.relocate(ctx, id, path.Join(toDir, oldName), fromDir); uerr != nil {
+			fs.Errorf(f, "undo move of %s after a failed rename: %v", from, uerr)
+		}
+
+		return err
+	}
+
+	if !errors.Is(err, sberdisk.ErrExists) {
+		return err
+	}
+
+	if err := f.client.Rename(ctx, id, name); err != nil {
+		return err
+	}
+
+	if err := f.relocate(ctx, id, path.Join(fromDir, name), toDir); err != nil {
+		if uerr := f.client.Rename(ctx, id, oldName); uerr != nil {
+			fs.Errorf(f, "undo rename of %s after a failed move: %v", from, uerr)
+		}
+
+		return err
+	}
+
+	return nil
+}
+
+// relocate moves the item id at the absolute path from into the folder toDir
+// and hides it from listings of its old folder for a while.
+func (f *Fs) relocate(ctx context.Context, id int64, from, toDir string) error {
+	if err := f.client.Move(ctx, from, toDir); err != nil {
+		return err
+	}
+
+	f.moved.Store(movedKey{path.Dir(from), id}, time.Now())
+	f.moved.Delete(movedKey{toDir, id}) // moved back: show it there again
+
+	return nil
+}
+
+// Copy copies src to remote on the service. Only a copy under the same name
+// into another folder is done there (the service copies under the source's
+// name); otherwise, or when remote exists, fs.ErrorCantCopy makes rclone
+// download and upload instead.
+func (f *Fs) Copy(ctx context.Context, src fs.Object, remote string) (fs.Object, error) {
+	o, ok := src.(*Object)
+	if !ok || o.fs.account() != f.account() {
+		return nil, fs.ErrorCantCopy
+	}
+
+	from, to := o.fs.abs(o.remote), f.abs(remote)
+	if path.Base(from) != path.Base(to) || path.Dir(from) == path.Dir(to) {
+		return nil, fs.ErrorCantCopy
+	}
+
+	if err := f.mkdirAbs(ctx, path.Dir(to)); err != nil {
+		return nil, err
+	}
+
+	if err := f.client.Copy(ctx, from, path.Dir(to)); err != nil {
+		if errors.Is(err, sberdisk.ErrExists) {
+			return nil, fs.ErrorCantCopy
+		}
+
+		return nil, err
+	}
+
+	it, err := f.statAfterUpload(ctx, to)
+	if err != nil {
+		return nil, fmt.Errorf("copy %s: copied, but not found after: %w", remote, err)
+	}
+
+	return f.newObject(remote, it), nil
+}
+
+// DirMove moves the folder srcRemote of src to dstRemote, with everything in
+// it, by a rename, a move or both. dstRemote must not exist.
+func (f *Fs) DirMove(ctx context.Context, src fs.Fs, srcRemote, dstRemote string) error {
+	sf, ok := src.(*Fs)
+	if !ok || sf.account() != f.account() {
+		return fs.ErrorCantDirMove
+	}
+
+	from, to := sf.abs(srcRemote), f.abs(dstRemote)
+	if to == from {
+		return fs.ErrorDirExists
+	}
+
+	if from == "/" || to == "/" || strings.HasPrefix(to, from+"/") {
+		return fs.ErrorCantDirMove
+	}
+
+	it, err := f.dirMoveSource(ctx, sf, from, to)
+	if err != nil {
+		return err
+	}
+
+	if path.Dir(from) != path.Dir(to) {
+		// The parent of to, which may be outside this remote's root.
+		if err := f.mkdirAbs(ctx, path.Dir(to)); err != nil {
+			return err
+		}
+	}
+
+	if err := f.moveItem(ctx, it.ID, from, to); err != nil {
+		if errors.Is(err, sberdisk.ErrExists) {
+			return fs.ErrorDirExists
+		}
+
+		return err
+	}
+
+	return nil
+}
+
+// dirMoveSource checks a folder move: to must not exist, from must be a
+// folder, which it returns.
+func (f *Fs) dirMoveSource(ctx context.Context, sf *Fs, from, to string) (sberdisk.Item, error) {
+	if _, err := f.stat(ctx, to); err == nil {
+		return sberdisk.Item{}, fs.ErrorDirExists
+	} else if !errors.Is(err, sberdisk.ErrNotFound) {
+		return sberdisk.Item{}, err
+	}
+
+	it, err := sf.stat(ctx, from)
+	if errors.Is(err, sberdisk.ErrNotFound) {
+		return sberdisk.Item{}, fs.ErrorDirNotFound
+	}
+
+	if err != nil {
+		return sberdisk.Item{}, err
+	}
+
+	if !it.IsFolder {
+		return sberdisk.Item{}, fs.ErrorIsFile
+	}
+
+	return it, nil
 }
 
 // account identifies the account behind a remote: moves only work within one.

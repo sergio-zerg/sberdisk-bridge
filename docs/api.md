@@ -28,7 +28,7 @@ Observed from the official web app (files.sberdisk.ru), November 2026. Undocumen
 | POST | `/files/create` | `{filePath, fileName, autoRename}` | creates a **folder**; `201`; duplicate → `409 TargetFileExists` |
 | POST | `/files/delete` | `{fileIds: [...]}` | moves to **trash** (`"... перемещен в корзину"`) |
 | POST | `/files/rename/{id}` | `{fileName, autoRename}` | a file keeps its extension: `a.partial` → `a.txt` gives `a.partial`, `d.txt` → `e` gives `e.txt`; a file without an extension and a folder take the new name whole |
-| POST | `/files/move`, `/files/copy` | `{files, autoRename}` | element format of `files` not verified yet |
+| POST | `/files/move`, `/files/copy` | `{files: [{fromPath, toPath}], autoRename}` | `toPath` is the destination **folder**; the item keeps its name. Move keeps the ID, copy makes new IDs and copies folders with their contents. Errors: missing source → `400 InvalidFiles`; missing folder → `422 MoveToFilePathNotFoundFailed` / `CopyDestinationNotFound`; into itself → `422 MoveParentFileToChildrenFolder` / `CopyFilesError`; a move onto an existing name (also into the same folder) → `422 MoveFilesTransactionFailed`; **a copy onto an existing name answers 200 and does nothing** (checked live 28.11.2026; the format was read from the web app's code) |
 | POST | `/trash/files/delete`, `/trash/restore` | `{fileIds}` | permanent delete / restore |
 | POST | `/trash/delete` | — | empty the trash |
 | POST | `/archive/get-link` | `{ids}` | zip download link |

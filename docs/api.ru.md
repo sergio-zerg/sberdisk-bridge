@@ -28,7 +28,7 @@
 | POST | `/files/create` | `{filePath, fileName, autoRename}` | создаёт **папку**; `201`; повтор → `409 TargetFileExists` |
 | POST | `/files/delete` | `{fileIds: [...]}` | переносит в **корзину** («... перемещен в корзину») |
 | POST | `/files/rename/{id}` | `{fileName, autoRename}` | файл сохраняет расширение: `a.partial` → `a.txt` даёт `a.partial`, `d.txt` → `e` даёт `e.txt`; файл без расширения и папка получают новое имя целиком |
-| POST | `/files/move`, `/files/copy` | `{files, autoRename}` | формат элементов `files` ещё не проверен |
+| POST | `/files/move`, `/files/copy` | `{files: [{fromPath, toPath}], autoRename}` | `toPath` — **папка** назначения; имя сохраняется. Перенос сохраняет ID, копия получает новые и копирует папки с содержимым. Ошибки: нет источника → `400 InvalidFiles`; нет папки → `422 MoveToFilePathNotFoundFailed` / `CopyDestinationNotFound`; в саму себя → `422 MoveParentFileToChildrenFolder` / `CopyFilesError`; перенос на занятое имя (и в ту же папку) → `422 MoveFilesTransactionFailed`; **копия на занятое имя отвечает 200 и ничего не делает** (проверено вживую 28.11.2026; формат взят из кода веб-приложения) |
 | POST | `/trash/files/delete`, `/trash/restore` | `{fileIds}` | удалить навсегда / восстановить |
 | POST | `/trash/delete` | — | очистить корзину |
 | POST | `/archive/get-link` | `{ids}` | ссылка на zip-архив |

@@ -50,9 +50,16 @@ func (e *APIError) Is(target error) bool {
 		// item that is already in the trash is 422 ErrorPostDelete
 		// ("Файл не найден.").
 		return e.StatusCode == http.StatusNotFound || e.Code == "ParentDirectoryNotFound" ||
-			e.Code == "ErrorPostDelete"
+			e.Code == "ErrorPostDelete" ||
+			// move/copy (live 28.11.2026): a missing source, a missing
+			// destination folder
+			e.Code == "InvalidFiles" || e.Code == "MoveToFilePathNotFoundFailed" ||
+			e.Code == "CopyDestinationNotFound"
 	case errors.Is(target, ErrExists):
-		return e.StatusCode == http.StatusConflict || e.Code == "TargetFileExists"
+		// MoveFilesTransactionFailed: a move onto an existing name (live
+		// 28.11.2026).
+		return e.StatusCode == http.StatusConflict || e.Code == "TargetFileExists" ||
+			e.Code == "MoveFilesTransactionFailed"
 	default:
 		return false
 	}

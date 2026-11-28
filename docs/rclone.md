@@ -48,7 +48,8 @@ Encrypted storage — a `crypt` remote on top:
 | Overwrite | ✅ the new version is uploaded under a temporary name, the old one goes to the trash, then the new one is renamed — a failed upload leaves the old file. Names starting with a dot: the old version goes to the trash first, then the new one is uploaded |
 | Read from an offset (`mount`, resumed downloads) | ✅ bytes before the offset are skipped on the client — no Range requests |
 | Rename a file within its folder | ✅ server-side, if the extension stays: the service keeps a file's extension on rename, so otherwise rclone copies and deletes |
-| Move between folders, server-side copy, folder moves | ➖ done by rclone as copy + delete |
+| Move between folders, folder moves (`DirMove`) | ✅ server-side, with a rename if the name changes (live 28.11.2026); onto an existing file, or with a new file extension, rclone copies and deletes |
+| Server-side copy | ✅ into another folder under the same name; otherwise rclone downloads and uploads |
 | Hashes | ❌ the service provides none; `check` compares sizes |
 | Modification times | ❌ the service keeps only the upload time; `sync` compares sizes |
 | `about` | ✅ total, used, trash, free |

@@ -92,6 +92,5 @@ go install github.com/sergio-zerg/sberdisk-bridge/cmd/sberdisk@latest
 - Альфа-версия. Сервис не публикует API, и он может измениться без предупреждения.
 - Вход в приложении пока только на macOS; на Windows и Linux работают rclone, MCP-сервер и утилита.
 - Файл загружается целиком одним запросом: докачки у сервиса нет.
-- Перемещения и копирования внутри диска пока нет.
 
-Нашли ошибку или есть идея — [напишите в Issues](https://github.com/sergio-zerg/sberdisk-bridge/issues). [Роадмап](https://github.com/sergio-zerg/sberdisk-bridge/blob/main/ROADMAP.ru.md).
+Нашли ошибку или есть идея — [напишите в Issues](https://github.com/sergio-zerg/sberdisk-bridge/issues/new/choose). [Роадмап](https://github.com/sergio-zerg/sberdisk-bridge/blob/main/ROADMAP.ru.md).
