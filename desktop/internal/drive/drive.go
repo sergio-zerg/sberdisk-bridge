@@ -7,11 +7,9 @@
 package drive
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -188,10 +186,22 @@ func (d *Drive) unmount() error {
 	// it — the Mac's own Data volume (tried, and refused, 28.11.2026).
 	if !isMounted(d.Dir) {
 		fs.Logf(nil, "%s is not mounted any more; stopping the VFS only", d.Dir)
+		d.shutdownVFS()
 
-		if d.mnt.VFS != nil {
-			d.mnt.VFS.Shutdown()
+		return nil
+	}
+
+	if err := osUnmount(d.Dir); !errors.Is(err, errNoOwnUnmount) {
+		if err != nil && isMounted(d.Dir) {
+			fs.Errorf(nil, "unmount %s: %v", d.Dir, err)
+
+			return ErrBusy
 		}
+
+		// Unmounted. rclone's unmount would now run diskutil on the plain
+		// folder, so only the VFS is stopped; its NFS server has seen the
+		// unmount and stays idle until the app quits.
+		d.shutdownVFS()
 
 		return nil
 	}
@@ -212,27 +222,33 @@ func (d *Drive) unmount() error {
 	return ErrBusy
 }
 
+// errNoOwnUnmount means osUnmount is not used on this system.
+var errNoOwnUnmount = errors.New("no own unmount here")
+
+func (d *Drive) shutdownVFS() {
+	if d.mnt.VFS != nil {
+		d.mnt.VFS.Shutdown()
+	}
+}
+
 // uploadWait bounds how long Unmount waits for uploads.
 var uploadWait = 2 * time.Minute
 
 // clearStale removes a dead mount left at dir by an app that was killed: on
 // macOS such a folder cannot be read, and a new mount over it would fail.
 func clearStale(dir string) {
-	if _, err := os.ReadDir(dir); err == nil || errors.Is(err, os.ErrNotExist) || runtime.GOOS != "darwin" {
+	if runtime.GOOS != "darwin" {
 		return
 	}
 
-	// An unreadable plain folder is not a dead mount: diskutil would go for
-	// the Mac's Data volume instead (see unmount).
+	// Mounted before this run mounted anything: left by an app that was
+	// killed. Never list it first: on a dead mount that hangs.
 	if !isMounted(dir) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-
-	out, err := exec.CommandContext(ctx, "diskutil", "umount", "force", dir).CombinedOutput() //nolint:gosec // fixed program, our own mount folder
-	fs.Logf(nil, "stale mount at %s: diskutil umount force: %v %s", dir, err, out)
+	err := forceUnmount(dir)
+	fs.Logf(nil, "stale mount at %s: unmount: %v", dir, err)
 }
 
 // localFiles lists what lies in dir on this computer, except Finder's
