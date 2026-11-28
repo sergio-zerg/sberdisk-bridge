@@ -15,6 +15,7 @@ const (
 	Open      = "Открыть СберДиск"
 	Opening   = "Подключаю СберДиск…"
 	Eject     = "Отключить СберДиск"
+	Ejecting  = "Отключаю СберДиск…"
 	Website   = "Открыть сайт СберДиска"
 	Refresh   = "Обновить"
 	Autostart = "Запускать при входе в систему"
@@ -27,6 +28,7 @@ type Input struct {
 	State    status.State
 	Mounted  bool
 	Mounting bool
+	Ejecting bool   // the disk is being ejected (waits for uploads)
 	Pending  int    // files written to the disk and not uploaded yet
 	Failed   int    // files whose upload failed
 	Err      string // last disk error (mount, eject, settings)
@@ -44,6 +46,7 @@ type View struct {
 	OpenHidden   bool
 	OpenEnabled  bool
 	EjectHidden  bool
+	Ejecting     bool // eject in progress: eject, open and sign out are disabled
 	SignOutHide  bool
 	Mounted      bool // bright icon when true, grey otherwise
 }
@@ -67,6 +70,11 @@ func Build(in Input) View {
 		v.OpenLabel = Opening
 	}
 
+	if in.Ejecting && in.Mounted {
+		v.Ejecting = true
+		v.OpenEnabled = false
+	}
+
 	v.Info = info(in)
 	v.InfoHidden = v.Info == ""
 
@@ -81,6 +89,10 @@ func info(in Input) string {
 		return in.Err
 	case !in.Mounted:
 		return ""
+	case in.Ejecting && in.Pending > 0:
+		return "Отключу, когда загружу: " + files(in.Pending) + "…"
+	case in.Ejecting:
+		return Ejecting
 	case in.Failed > 0:
 		return "Не загрузилось: " + files(in.Failed) + " — подробности в журнале"
 	case in.Pending > 0:

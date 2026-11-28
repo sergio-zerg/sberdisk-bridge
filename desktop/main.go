@@ -64,6 +64,7 @@ type tray struct {
 	cfg      config.Config
 	disk     *drive.Drive // nil when not mounted
 	mounting bool
+	ejecting bool   // Unmount in progress (it waits for uploads)
 	errText  string // last disk error, shown until the next success
 	login    *application.WebviewWindow
 	checkNow chan struct{}
@@ -236,7 +237,7 @@ func (t *tray) setError(text string) {
 // redraw updates the menu, the tooltip and the icon from the current state.
 func (t *tray) redraw() {
 	t.mu.Lock()
-	in := menu.Input{State: t.state, Mounted: t.disk != nil, Mounting: t.mounting, Err: t.errText}
+	in := menu.Input{State: t.state, Mounted: t.disk != nil, Mounting: t.mounting, Ejecting: t.ejecting, Err: t.errText}
 	if t.disk != nil {
 		in.Pending, in.Failed = t.disk.Pending(), t.disk.Failed()
 	}
@@ -251,8 +252,13 @@ func (t *tray) redraw() {
 		setTrayIcon(t.icon, v.Mounted)
 		t.signIn.SetHidden(v.SignInHidden)
 		t.openDisk.SetLabel(v.OpenLabel).SetHidden(v.OpenHidden).SetEnabled(v.OpenEnabled)
-		t.eject.SetHidden(v.EjectHidden)
-		t.signOut.SetHidden(v.SignOutHide)
+		ejectLabel := menu.Eject
+		if v.Ejecting {
+			ejectLabel = menu.Ejecting
+		}
+
+		t.eject.SetLabel(ejectLabel).SetHidden(v.EjectHidden).SetEnabled(!v.Ejecting)
+		t.signOut.SetHidden(v.SignOutHide).SetEnabled(!v.Ejecting)
 		t.loginBox.SetChecked(autostart.Enabled(homeDir()))
 		t.menu.Update()
 	})
@@ -299,7 +305,7 @@ func (t *tray) mount(remember bool) bool {
 		return true
 	}
 
-	if t.mounting {
+	if t.mounting || t.ejecting {
 		t.mu.Unlock()
 
 		return false
@@ -354,29 +360,49 @@ func (t *tray) doMount() (*drive.Drive, error) {
 
 // unmount ejects the disk; forget records that it should not be opened at the
 // next start. It reports whether the disk is not mounted afterwards.
+//
+// While it waits for uploads the disk stays shown as open, with "Отключаю…"
+// and open/eject/sign out disabled: before, the menu went on offering
+// "Открыть" over a disk still mounted (28.11.2026).
 func (t *tray) unmount(forget bool) bool {
 	t.mu.Lock()
+	if t.ejecting {
+		t.mu.Unlock()
+
+		return false
+	}
+
 	d := t.disk
-	// Forget the drive first, so watchEject takes the unmount for ours.
-	t.disk = nil
+	wasMounted := t.cfg.Mounted
 	if forget {
 		t.cfg.Mounted = false
 	}
 	cfg := t.cfg
+	t.ejecting = d != nil
 	t.mu.Unlock()
 
 	t.saveConfig(cfg)
+	t.redraw()
 
 	if d == nil {
-		t.redraw()
-
 		return true
 	}
 
-	if err := d.Unmount(); err != nil {
-		t.mu.Lock()
-		t.disk = d
-		t.mu.Unlock()
+	err := d.Unmount()
+
+	t.mu.Lock()
+	t.ejecting = false
+	if err == nil && t.disk == d {
+		t.disk = nil
+	}
+	if err != nil {
+		t.cfg.Mounted = wasMounted // still mounted: open it again at the next start
+	}
+	cfg = t.cfg
+	t.mu.Unlock()
+
+	if err != nil {
+		t.saveConfig(cfg)
 		t.setError(err.Error())
 
 		return false
@@ -394,7 +420,7 @@ func (t *tray) watchEject(d *drive.Drive) {
 	err := <-d.Done()
 
 	t.mu.Lock()
-	ours := t.disk == d
+	ours := t.disk == d && !t.ejecting // ejecting: the menu's own unmount
 	if ours {
 		t.disk = nil
 		t.cfg.Mounted = false

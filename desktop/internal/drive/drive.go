@@ -144,6 +144,10 @@ func (d *Drive) Unmount() error {
 		return fmt.Errorf("отключить диск: %w", err)
 	}
 
+	// An empty ~/SberDisk left behind took a dropped folder that then never
+	// uploaded (seen 28.11.2026).
+	removeEmpty(d.Dir)
+
 	return nil
 }
 
@@ -203,6 +207,6 @@ func removeEmpty(dir string) {
 		return
 	}
 
-	_ = os.Remove(filepath.Join(dir, ".DS_Store"))
-	_ = os.Remove(dir)
+	_ = os.Remove(filepath.Join(dir, ".DS_Store")) //nolint:gosec // our own mount folder
+	_ = os.Remove(dir)                             //nolint:gosec // our own mount folder
 }

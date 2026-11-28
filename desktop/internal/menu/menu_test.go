@@ -52,6 +52,22 @@ func TestBuild(t *testing.T) {
 			},
 		},
 		{
+			name: "ejecting, nothing to upload: open and eject disabled",
+			in:   Input{State: signedIn, Mounted: true, Ejecting: true},
+			want: View{
+				Status: signedIn.Line(), Info: Ejecting,
+				SignInHidden: true, OpenLabel: Open, Ejecting: true, Mounted: true,
+			},
+		},
+		{
+			name: "ejecting, waiting for uploads",
+			in:   Input{State: signedIn, Mounted: true, Ejecting: true, Pending: 1},
+			want: View{
+				Status: signedIn.Line(), Info: "Отключу, когда загружу: 1 файл…",
+				SignInHidden: true, OpenLabel: Open, Ejecting: true, Mounted: true,
+			},
+		},
+		{
 			name: "open, uploading",
 			in:   Input{State: signedIn, Mounted: true, Pending: 3},
 			want: View{
