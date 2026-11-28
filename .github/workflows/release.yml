@@ -37,12 +37,15 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Contents: write on sergio-zerg/homebrew-tap; optional (see .goreleaser.yaml).
-          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          # Deploy key of sergio-zerg/homebrew-tap (write); optional, see .goreleaser.yaml.
+          HOMEBREW_TAP_SSH_KEY: ${{ secrets.HOMEBREW_TAP_SSH_KEY }}
 
   macos-app:
     name: macOS app
     needs: tools
+    # Also when only the Homebrew push in "tools" failed: the release exists by
+    # then, and the app should still be attached. With no release, the upload fails.
+    if: ${{ !cancelled() }}
     runs-on: macos-latest
     permissions:
       contents: write # upload the app to the release
