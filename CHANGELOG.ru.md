@@ -8,6 +8,11 @@
 
 ## [Не выпущено]
 
+## [0.6.2] — 2026-11-28
+
+### Добавлено
+- MCP-сервер как Docker-образ `ghcr.io/sergio-zerg/sberdisk-mcp` (Linux amd64/arm64) с меткой для официального реестра MCP под именем `io.github.sergio-zerg/sberdisk-bridge`.
+
 ## [0.6.1] — 2026-11-28
 
 Тег `v0.6.0` есть, но сборка его выпуска упала раньше, чем что-либо опубликовала (сбор лицензий зависимостей для трёх систем не мог перезаписать файлы «только для чтения»); 0.6.1 — тот же выпуск с исправлением.
@@ -36,6 +41,7 @@
 - rclone: удалённое в корзину скрыто, пока списки отстают ([#6](https://github.com/sergio-zerg/sberdisk-bridge/pull/6)).
 - Приложение: занятый диск не отключается принудительно (это вешало Finder); пустая `~/SberDisk` не остаётся; кэш записи перенесён из `~/Library/Caches`, который чистят «чистильщики» ([#15](https://github.com/sergio-zerg/sberdisk-bridge/pull/15)).
 
-[Не выпущено]: https://github.com/sergio-zerg/sberdisk-bridge/compare/v0.6.1...HEAD
+[Не выпущено]: https://github.com/sergio-zerg/sberdisk-bridge/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.6.2
 [0.6.1]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.6.1
 [0.5.1]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.5.1

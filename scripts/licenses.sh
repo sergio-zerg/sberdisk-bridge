@@ -43,4 +43,13 @@ fuse="$(cd rclone && go list -m -f '{{.Dir}}' bazil.org/fuse)"
 mkdir -p "$out/rclone/bazil.org/fuse"
 cp "$fuse/LICENSE" "$out/rclone/bazil.org/fuse/LICENSE"
 
+# One text file with every notice of the CLI and MCP server dependencies, for
+# the MCP server's container image (Dockerfile.mcp).
+find "$out/tools" -type f \( -iname 'LICENSE*' -o -iname 'COPYING*' -o -iname 'NOTICE*' \) | sort |
+	while IFS= read -r f; do
+		printf '==> %s <==\n\n' "${f#"$out/tools/"}"
+		cat "$f"
+		printf '\n\n'
+	done >"$out/tools-notices.txt"
+
 echo "licenses: $(find "$out" -type f | wc -l | tr -d ' ') files in $out"

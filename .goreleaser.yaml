@@ -69,6 +69,49 @@ archives:
 checksum:
   name_template: checksums.txt
 
+# The MCP server as an OCI image (Dockerfile.mcp) for linux/amd64 and arm64.
+# The io.modelcontextprotocol.server.name label proves to the MCP Registry that
+# the image belongs to the server named in the mcp block below.
+dockers_v2:
+  - id: mcp
+    ids: [sberdisk-mcp]
+    dockerfile: Dockerfile.mcp
+    images: [ghcr.io/sergio-zerg/sberdisk-mcp]
+    tags:
+      - "{{ .Version }}"
+      - '{{ if not .Prerelease }}latest{{ end }}'
+    platforms: [linux/amd64, linux/arm64]
+    extra_files: [LICENSE, build/licenses/tools-notices.txt]
+    labels: &mcp-labels
+      io.modelcontextprotocol.server.name: io.github.sergio-zerg/sberdisk-bridge
+      org.opencontainers.image.source: https://github.com/sergio-zerg/sberdisk-bridge
+      org.opencontainers.image.title: sberdisk-mcp
+      org.opencontainers.image.description: Unofficial MCP server for SberDisk
+      org.opencontainers.image.licenses: MIT
+      org.opencontainers.image.version: "{{ .Version }}"
+    annotations: *mcp-labels
+
+# Official MCP Registry (registry.modelcontextprotocol.io), signed in with the
+# workflow's GitHub OIDC token. It checks the image, which must be public, so
+# publishing is off until the repository variable MCP_REGISTRY_PUBLISH is "true".
+mcp:
+  name: io.github.sergio-zerg/sberdisk-bridge
+  title: SberDisk (unofficial)
+  description: Unofficial SberDisk MCP server - list, read, upload, create folders
+  homepage: https://github.com/sergio-zerg/sberdisk-bridge/blob/main/docs/mcp.md
+  auth:
+    type: github-oidc
+  repository:
+    url: https://github.com/sergio-zerg/sberdisk-bridge
+    source: github
+    id: "1473948807"
+  packages:
+    - registry_type: oci
+      identifier: "ghcr.io/sergio-zerg/sberdisk-mcp:{{ .Version }}"
+      transport:
+        type: stdio
+  disable: '{{ ne (envOrDefault "MCP_REGISTRY_PUBLISH" "") "true" }}'
+
 # Casks in github.com/sergio-zerg/homebrew-tap (macOS). They are pushed over
 # SSH with a deploy key that can write to homebrew-tap only; its private half is
 # the HOMEBREW_TAP_SSH_KEY secret. Without it the casks are built into dist/ but

@@ -18,6 +18,20 @@ Or download the `sberdisk_…` archive for your system from the [latest release]
 go install github.com/sergio-zerg/sberdisk-bridge/cmd/sberdisk-mcp@latest
 ```
 
+Or run it in Docker (Linux amd64/arm64 image, stdio; the cookie comes from the environment — `-cookie-keyring` does not work in a container):
+
+```json
+{
+  "mcpServers": {
+    "sberdisk": {
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "-e", "SBERDISK_COOKIE", "ghcr.io/sergio-zerg/sberdisk-mcp"],
+      "env": { "SBERDISK_COOKIE": "<Cookie header>" }
+    }
+  }
+}
+```
+
 ## Authentication
 
 Copy the `Cookie` request header from a logged-in browser session (DevTools → Network → any request to `apigw.sberdisk.ru` → Request Headers → Cookie) and either:

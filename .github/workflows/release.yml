@@ -4,7 +4,9 @@ name: Release
 # Linux, macOS and Windows, creates the GitHub release with notes generated
 # from pull requests (.github/release.yml) and checksums.txt; then the macOS job
 # builds "SberDisk Bridge.app" and attaches SberDisk-Bridge-macos.zip and its
-# .sha256 to the same release. No build cache: a release is built from scratch.
+# .sha256 to the same release. GoReleaser also pushes the MCP server image to
+# ghcr.io/sergio-zerg/sberdisk-mcp and, when enabled, publishes the server to
+# the MCP Registry. No build cache: a release is built from scratch.
 
 on:
   push:
@@ -22,6 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the release and upload its assets
+      packages: write # push the MCP server image to ghcr.io
+      id-token: write # sign in to the MCP Registry (GitHub OIDC)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,6 +35,12 @@ jobs:
         with:
           go-version: stable
           cache: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: "~> v2"
@@ -39,6 +49,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Deploy key of sergio-zerg/homebrew-tap (write); optional, see .goreleaser.yaml.
           HOMEBREW_TAP_SSH_KEY: ${{ secrets.HOMEBREW_TAP_SSH_KEY }}
+          # "true" once the ghcr.io image is public (see .goreleaser.yaml, mcp).
+          MCP_REGISTRY_PUBLISH: ${{ vars.MCP_REGISTRY_PUBLISH }}
 
   macos-app:
     name: macOS app
