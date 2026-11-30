@@ -39,10 +39,52 @@ func TestRunVersionAndCookie(t *testing.T) {
 	if err := run(t.Context(), []string{"-h"}, noEnv, &out, &bytes.Buffer{}); err != nil {
 		t.Fatalf("help: %v", err)
 	}
+}
 
-	err := run(t.Context(), nil, noEnv, &out, &bytes.Buffer{})
-	if !errors.Is(err, sberdisk.ErrNoCookie) {
-		t.Fatalf("no cookie: %v", err)
+// With no cookie at all the server starts: it lists its tools, and every call
+// explains how to sign in (catalogs such as Glama start servers without one).
+func TestNoSession(t *testing.T) {
+	var stderr bytes.Buffer
+
+	d, err := openDisk("", &stderr)
+	if err != nil {
+		t.Fatalf("openDisk: %v", err)
+	}
+
+	if _, ok := d.(noSession); !ok || !strings.Contains(stderr.String(), "no session") {
+		t.Fatalf("openDisk(\"\") = %T, stderr %q", d, stderr.String())
+	}
+
+	cs := connect(t, d, testConfig())
+
+	res, err := cs.ListTools(t.Context(), nil)
+	if err != nil || len(res.Tools) == 0 {
+		t.Fatalf("ListTools = %v, %v", res, err)
+	}
+
+	for _, tool := range []struct {
+		name string
+		args map[string]any
+	}{
+		{"about", nil},
+		{"list", map[string]any{"path": "/"}},
+		{"stat", map[string]any{"path": "/a.txt"}},
+		{"read", map[string]any{"path": "/a.txt"}},
+		{"upload", map[string]any{"path": "/a.txt", "content": "x"}},
+		{"mkdir", map[string]any{"path": "/d"}},
+	} {
+		msg := call(t, cs, tool.name, tool.args, nil)
+		if !strings.Contains(msg, "no SberDisk session") || !strings.Contains(msg, "sign in") {
+			t.Errorf("%s without a session: %q", tool.name, msg)
+		}
+	}
+
+	if !errors.Is(errNoSession, sberdisk.ErrNoCookie) {
+		t.Error("errNoSession does not wrap sberdisk.ErrNoCookie")
+	}
+
+	if _, err := openDisk("a=1", &stderr); err != nil {
+		t.Fatalf("openDisk with a cookie: %v", err)
 	}
 }
 

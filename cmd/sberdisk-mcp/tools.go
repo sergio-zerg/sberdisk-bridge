@@ -143,6 +143,8 @@ func (s *server) resolveChild(p string) (string, error) {
 // explain adds a hint to errors the agent can act on.
 func explain(err error) error {
 	switch {
+	case errors.Is(err, sberdisk.ErrNoCookie):
+		return fmt.Errorf("%w; ask the user to sign in", err)
 	case errors.Is(err, sberdisk.ErrUnauthorized):
 		return fmt.Errorf("%w; ask the user to refresh the session cookie", err)
 	case errors.Is(err, sberdisk.ErrNotFound):

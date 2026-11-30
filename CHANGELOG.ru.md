@@ -8,6 +8,14 @@
 
 ## [Не выпущено]
 
+## [0.6.3] — 2026-11-30
+
+### Изменено
+- `sberdisk-mcp` запускается без сессии: показывает список инструментов, а каждый вызов просит войти — вместо того чтобы завершаться. MCP-клиенты и каталоги видят, что он умеет, ещё до входа.
+
+### Добавлено
+- Публикация в официальном реестре MCP под именем `io.github.sergio-zerg/sberdisk-bridge` (Docker-образ из 0.6.2).
+
 ## [0.6.2] — 2026-11-28
 
 ### Добавлено
@@ -41,7 +49,8 @@
 - rclone: удалённое в корзину скрыто, пока списки отстают ([#6](https://github.com/sergio-zerg/sberdisk-bridge/pull/6)).
 - Приложение: занятый диск не отключается принудительно (это вешало Finder); пустая `~/SberDisk` не остаётся; кэш записи перенесён из `~/Library/Caches`, который чистят «чистильщики» ([#15](https://github.com/sergio-zerg/sberdisk-bridge/pull/15)).
 
-[Не выпущено]: https://github.com/sergio-zerg/sberdisk-bridge/compare/v0.6.2...HEAD
+[Не выпущено]: https://github.com/sergio-zerg/sberdisk-bridge/compare/v0.6.3...HEAD
+[0.6.3]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.6.3
 [0.6.2]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.6.2
 [0.6.1]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.6.1
 [0.5.1]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.5.1

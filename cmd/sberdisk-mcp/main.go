@@ -6,7 +6,8 @@
 // header copied from a logged-in browser session, point -cookie-file at a
 // file that contains it, or pass -cookie-keyring to use the session the tray
 // app (sberdisk-tray) saved in the system secret store. No password is ever
-// used, and the session never leaves the machine.
+// used, and the session never leaves the machine. Without any of them the
+// server still starts and lists its tools, and every call asks to sign in.
 //
 // By default the server offers read tools plus upload and mkdir. Moving items
 // to the trash and renaming are off unless -allow-destructive is given;
@@ -91,12 +92,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		}
 	}
 
-	client, err := sberdisk.New(cookie)
+	d, err := openDisk(cookie, stderr)
 	if err != nil {
-		return fmt.Errorf("%w (set SBERDISK_COOKIE, -cookie-file or -cookie-keyring)", err)
+		return err
 	}
 
-	return newServer(client, cfg).Run(ctx, &mcp.StdioTransport{})
+	return newServer(d, cfg).Run(ctx, &mcp.StdioTransport{})
 }
 
 func parseFlags(args []string, stderr io.Writer) (config, error) {
