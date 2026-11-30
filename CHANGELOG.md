@@ -8,6 +8,14 @@ request titles and labels.
 
 ## [Unreleased]
 
+## [0.6.3] — 2026-11-30
+
+### Changed
+- `sberdisk-mcp` starts without a session: it lists its tools, and every call asks to sign in, instead of exiting. MCP clients and catalogs can see what it offers before you sign in.
+
+### Added
+- Publishing to the official MCP Registry as `io.github.sergio-zerg/sberdisk-bridge` (the Docker image from 0.6.2).
+
 ## [0.6.2] — 2026-11-28
 
 ### Added
@@ -41,7 +49,8 @@ First public release: the macOS app as a download (Apple Silicon and Intel, macO
 - rclone: trashed items hidden while listings lag ([#6](https://github.com/sergio-zerg/sberdisk-bridge/pull/6)).
 - Tray: a busy disk is not force-ejected (that hung Finder); no empty `~/SberDisk` left behind; the write cache moved out of `~/Library/Caches`, which cleaners wipe ([#15](https://github.com/sergio-zerg/sberdisk-bridge/pull/15)).
 
-[Unreleased]: https://github.com/sergio-zerg/sberdisk-bridge/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/sergio-zerg/sberdisk-bridge/compare/v0.6.3...HEAD
+[0.6.3]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.6.3
 [0.6.2]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.6.2
 [0.6.1]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.6.1
 [0.5.1]: https://github.com/sergio-zerg/sberdisk-bridge/releases/tag/v0.5.1

@@ -40,7 +40,7 @@ Copy the `Cookie` request header from a logged-in browser session (DevTools → 
 - save it to a file readable only by you (`chmod 600`) and pass `-cookie-file <path>` — this keeps the cookie out of the client's config file;
 - or sign in with the tray app [`sberdisk-tray`](desktop.md) and pass `-cookie-keyring`: the server takes the session the app saved in the system secret store (Keychain on macOS; on first use macOS asks to allow access — choose "Always Allow"). Nothing is written to a file.
 
-When the session expires, tools return an error asking to refresh the cookie.
+When the session expires, tools return an error asking to refresh the cookie. Without any session the server still starts and lists its tools, and every call asks to sign in — so a client or a catalog can see what it offers.
 
 ## Tools
 
